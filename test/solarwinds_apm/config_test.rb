@@ -12,7 +12,7 @@ require './lib/solarwinds_apm/config'
 describe 'Config Test' do
   describe '#config_file_from_env' do
     it 'returns the absolute path of an existing file' do
-      # The repo checkout may be owned by another user (e.g. CI containers running as root), which SecurePath rejects
+      # Use a temp file so the result doesn't depend on the permissions of the repo checkout (e.g. a CI volume mount)
       tmpdir = File.realpath(Dir.mktmpdir('sw_apm_config'))
       config_path = File.join(tmpdir, 'solarwinds_apm_config.rb')
       File.write(config_path, '')
@@ -622,7 +622,7 @@ describe 'Config Test' do
       @tmpdir  = File.realpath(Dir.mktmpdir('sw_apm_config'))
       @app_dir = File.join(@tmpdir, 'app').tap { |d| FileUtils.mkdir_p(d) }
       @cwd     = File.join(@tmpdir, 'work').tap { |d| FileUtils.mkdir_p(d) }
-      @trusted = write_config(File.join(@tmpdir, 'trusted', 'trusted.rb'), 'trusted')
+      @checked_file = write_config(File.join(@tmpdir, 'checked', 'checked.rb'), 'checked')
       SolarWindsAPM::Config[:config_file_marker] = nil
     end
 
@@ -635,11 +635,11 @@ describe 'Config Test' do
 
     it 'loads only SW_APM_CONFIG_RUBY even when a rails initializer exists' do
       write_config(File.join(@app_dir, 'config/initializers/solarwinds_apm.rb'), 'app_rails')
-      ENV['SW_APM_CONFIG_RUBY'] = @trusted
+      ENV['SW_APM_CONFIG_RUBY'] = @checked_file
 
       with_rails_root(@app_dir) { SolarWindsAPM::Config.load_config_file }
 
-      assert_equal 'trusted', SolarWindsAPM::Config[:config_file_marker]
+      assert_equal 'checked', SolarWindsAPM::Config[:config_file_marker]
     end
 
     it 'does not load a relative SW_APM_CONFIG_RUBY resolved against cwd' do
@@ -735,32 +735,31 @@ describe 'Config Test' do
       assert_equal 'app_rails', SolarWindsAPM::Config[:config_file_marker]
     end
 
-    it 'does not load a config file rejected by SecurePath' do
-      File.chmod(0o666, @trusted)
-      ENV['SW_APM_CONFIG_RUBY'] = @trusted
+    it 'does not load a config file rejected by PosixPermissionCheck' do
+      File.chmod(0o666, @checked_file)
+      ENV['SW_APM_CONFIG_RUBY'] = @checked_file
 
       warnings = capture_logs(:warn) { SolarWindsAPM::Config.load_config_file }
 
       assert_nil SolarWindsAPM::Config[:config_file_marker]
-      assert_equal ["[SolarWindsAPM::SecurePath/trusted_path] The file #{@trusted} is not trusted because the file is world-writable. " \
-                    'The file and every directory in its path must be owned by root or by the user running the application, ' \
-                    'the file must not be world-writable (e.g. file permission 600), and the directories must not be world-writable unless they have the sticky bit. ' \
-                    'Please change the ownership or permissions to make it secure.'],
+      assert_equal ["[SolarWindsAPM::PosixPermissionCheck/checked_realpath] The file #{@checked_file} failed the permission check because the file is world-writable. " \
+                    'The file must not be world-writable (e.g. file permission 644), and the directories in its path must not be world-writable unless they have the sticky bit. ' \
+                    'Please change the permissions to fix it.'],
                    warnings
     end
 
     it 'loads the validated real path of a symlinked SW_APM_CONFIG_RUBY' do
       link = File.join(@tmpdir, 'link.rb')
-      File.symlink(@trusted, link)
+      File.symlink(@checked_file, link)
       ENV['SW_APM_CONFIG_RUBY'] = link
       loaded = []
 
       SolarWindsAPM::Config.stub(:load, ->(file) { loaded << file }) { SolarWindsAPM::Config.load_config_file }
 
-      assert_equal [@trusted], loaded
+      assert_equal [@checked_file], loaded
     end
 
-    it 'loads the rails initializer without SecurePath checks' do
+    it 'loads the rails initializer without PosixPermissionCheck checks' do
       initializer = write_config(File.join(@app_dir, 'config/initializers/solarwinds_apm.rb'), 'app_rails')
       File.chmod(0o666, initializer)
 

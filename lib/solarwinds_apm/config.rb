@@ -7,7 +7,7 @@
 # Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
 
 require 'set'
-require_relative 'support/secure_path'
+require_relative 'support/posix_permission_check'
 
 module SolarWindsAPM
   ##
@@ -44,7 +44,7 @@ module SolarWindsAPM
     # 2 - Otherwise, only for Rails applications, the prescribed Rails initializer
     #     <Rails root>/config/initializers/solarwinds_apm.rb (also loaded later by Rails itself).
     #
-    # Only the SW_APM_CONFIG_RUBY file is checked with SolarWindsAPM::SecurePath.trusted_path, and its
+    # Only the SW_APM_CONFIG_RUBY file is checked with SolarWindsAPM::PosixPermissionCheck.checked_realpath, and its
     # validated real path is what gets loaded. The Rails initializer isn't checked, because Rails loads
     # every file in config/initializers regardless.
     #
@@ -67,7 +67,7 @@ module SolarWindsAPM
         return
       end
 
-      SolarWindsAPM::SecurePath.trusted_path(env_path)
+      SolarWindsAPM::PosixPermissionCheck.checked_realpath(env_path)
     end
 
     ##

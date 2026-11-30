@@ -132,7 +132,8 @@ For advanced use cases, you can configure OpenTelemetry instrumentation librarie
 
 ### Prerequisites
 
-> **⚠️ Important:** Programmatic configuration requires disabling auto-configuration:
+> [!IMPORTANT]
+> Programmatic configuration requires disabling auto-configuration:
 
 ```bash
 export SW_APM_AUTO_CONFIGURE=false
@@ -175,7 +176,8 @@ SolarWindsAPM::OTelConfig.initialize_with_config do |config|
 end
 ```
 
-> **Reference:** Consult individual [instrumentation README files](https://github.com/open-telemetry/opentelemetry-ruby-contrib/tree/main/instrumentation) for complete configuration options.
+> [!NOTE]
+> Consult individual [instrumentation README files](https://github.com/open-telemetry/opentelemetry-ruby-contrib/tree/main/instrumentation) for complete configuration options.
 
 ## Configuration Files
 
@@ -208,8 +210,6 @@ SolarWindsAPM::Config[:tag_sql] = true
 export SW_APM_CONFIG_RUBY=/etc/solarwinds_apm/config.rb
 ```
 
-Configuration files are not auto-discovered for non-Rails applications. A `solarwinds_apm_config.rb` in the current working directory isn't loaded; the agent logs a warning instead.
-
 #### Custom Location
 
 Rails applications can also use a different file by setting `SW_APM_CONFIG_RUBY` to its absolute path:
@@ -222,39 +222,31 @@ export SW_APM_CONFIG_RUBY=/path/to/your/config.rb
 
 At most one configuration file is loaded:
 
-1. If `SW_APM_CONFIG_RUBY` is set, only that file is used. It must be an absolute path to a file. A relative path, a directory, or a missing file means no configuration file is loaded, and the agent doesn't fall back to the Rails initializer.
-2. Otherwise, for Rails applications only, the agent loads `config/initializers/solarwinds_apm.rb` from the Rails application root. The root is `Rails.root` when it's available, or the directory of the absolute `BUNDLE_GEMFILE` set by the Rails `config/boot.rb`. The current working directory is never searched.
+1. If `SW_APM_CONFIG_RUBY` is set, only that file is used. It must be an absolute path to a file. A relative path, a directory, or a missing file means no configuration file is loaded, and APM Ruby doesn't fall back to the Rails initializer.
+2. Otherwise, for Rails applications only, APM Ruby loads `config/initializers/solarwinds_apm.rb` from the Rails application root. The root is `Rails.root` when it's available, or the directory of the absolute `BUNDLE_GEMFILE` set by the Rails `config/boot.rb`. The current working directory is never searched.
 
 ### Config File Security
 
-Config files are executed as Ruby code with the application's privileges. On POSIX systems (Linux, macOS), the agent resolves symlinks in the path set by `SW_APM_CONFIG_RUBY`, then refuses to load the file, and logs a warning, if:
+Config files are executed as Ruby code with the application's privileges. On POSIX systems (Linux, macOS), APM Ruby resolves symlinks in the path set by `SW_APM_CONFIG_RUBY`, then refuses to load the file, and logs a warning, if:
 
-- the file is world-writable,
-- the file isn't owned by `root` or by the effective user running the application,
-- any directory in the resolved path, up to `/`, isn't owned by `root` or by the effective user, or
-- any directory in the resolved path is world-writable without the sticky bit.
+- the file is world-writable, or
+- any directory in the resolved path, up to `/`, is world-writable without the sticky bit.
 
-Secure the file's and its directories' ownership and permissions (e.g. owned by the application user with file permission `600`) so the file is loaded. The agent loads the resolved file, so a symlink can't be retargeted between the check and the load.
+These checks only catch obviously unsafe permissions; they don't guarantee that the file is safe to execute. File ownership isn't checked, because depending on the OS and container runtime, a mounted file may keep the host's user ID or be remapped to a user ID that differs from the user running the application. Make sure only trusted users can modify the file and its directories.
 
-For example, if the application runs as the user `app`, make the file owned by that user and readable only by it:
+APM Ruby loads the resolved file, so a symlink can't be retargeted between the check and the load.
 
-```bash
-sudo chown app /etc/solarwinds_apm/config.rb
-sudo chmod 600 /etc/solarwinds_apm/config.rb
-```
-
-Or keep the file owned by `root` and let the application read it:
+For example, make the file writable only by its owner:
 
 ```bash
-sudo chown root:root /etc/solarwinds_apm/config.rb
 sudo chmod 644 /etc/solarwinds_apm/config.rb
 ```
 
-A `root`-owned file with permission `600` passes the checks, but only an application running as `root` can read it.
+Use `600` instead if the file is owned by the user running the application and shouldn't be readable by others.
 
 Standard locations such as `/etc` or the application user's home directory already meet the directory requirements. Common reasons a file is rejected:
 
-- The file is owned by another user, such as a deploy or CI user. Change its owner to the application user or `root`.
+- The file was made world-writable, for example with `chmod 666` or `chmod -R 777` to work around permission errors. Remove the world-write permission (`chmod o-w`).
 - The file is under a world-writable directory without the sticky bit, such as a shared mount with permission `777`. Move the file or fix that directory's permissions.
 
 For Docker and Kubernetes, see [Containers (Docker and Kubernetes)](#containers-docker-and-kubernetes).
@@ -263,15 +255,16 @@ The warning names the file or directory that failed the check and the reason.
 
 These checks don't apply to the Rails initializer `config/initializers/solarwinds_apm.rb`, because Rails loads every file in `config/initializers` regardless. Protect it like the rest of your application code.
 
-> **Note:** On non-POSIX systems (Windows), file permission bits aren't meaningful, so the agent skips these checks. Secure the configuration file with Windows ACLs instead.
+> [!NOTE]
+> On non-POSIX systems (Windows), file permission bits aren't meaningful, so APM Ruby skips these checks. Secure the configuration file with Windows ACLs instead.
 
 ### Containers (Docker and Kubernetes)
 
-Rails applications that use `config/initializers/solarwinds_apm.rb` without setting `SW_APM_CONFIG_RUBY` aren't affected by the [Config File Security](#config-file-security) checks. When `SW_APM_CONFIG_RUBY` is set in a container, the checks use the user the container runs as, which is often different from the user that owns the application files. The simplest setup that works for any container user is a file owned by `root` with permission `644`, in a directory owned by `root` that isn't world-writable, such as `/etc/solarwinds_apm`.
+Rails applications that use `config/initializers/solarwinds_apm.rb` without setting `SW_APM_CONFIG_RUBY` aren't affected by the [Config File Security](#config-file-security) checks. When `SW_APM_CONFIG_RUBY` is set in a container, only permission bits are checked, so the result doesn't depend on which user the container runs as or how the runtime maps the owner of mounted files. A file with permission `644` in a directory that isn't world-writable, such as `/etc/solarwinds_apm`, works for any container user.
 
 #### Docker
 
-`COPY` creates files owned by `root` unless `--chown` is given, so copy the file outside the application directory and set its permission:
+Copy the file outside the application directory and set its permission:
 
 ```dockerfile
 COPY solarwinds_apm_config.rb /etc/solarwinds_apm/config.rb
@@ -279,11 +272,7 @@ RUN chmod 644 /etc/solarwinds_apm/config.rb
 ENV SW_APM_CONFIG_RUBY=/etc/solarwinds_apm/config.rb
 ```
 
-The file is rejected in these common cases:
-
-- The file is copied with `COPY --chown=<app user>` (or sits in an application directory owned by that user), but the container runs as a different user: as `root` because the image has no `USER` instruction, through `docker run --user`, or with an arbitrary user ID assigned by the platform (e.g. OpenShift). Keep the file owned by `root`, or run the container as the user that owns it.
-- The file is bind-mounted (`docker run -v`, Compose `volumes`) from a Linux host, where it keeps the host user's ID. It's trusted only if that ID is `0` or matches the container user. Docker Desktop on macOS presents bind-mounted files as owned by the container user.
-- The file or one of its directories was made world-writable, for example with `chmod -R 777` to work around permission errors.
+The file is rejected if it or one of its directories is world-writable, for example after `chmod -R 777` was used to work around permission errors, or when it's bind-mounted (`docker run -v`, Compose `volumes`) from a host directory with permission `777`. Bind-mounted files keep their host permission bits.
 
 #### Kubernetes
 
@@ -292,11 +281,11 @@ How the file is mounted determines whether it passes the checks:
 | Volume type | Result | Reason |
 |---|---|---|
 | `configMap` mounted as a directory | Rejected | The kubelet creates the mount directory with permission `777` and no sticky bit, even though the volume is mounted read-only. |
-| `configMap` mounted with `subPath` | Trusted | The file is mounted directly into a directory owned by `root`. |
-| `secret` or `projected` | Trusted | The mount directory is a `tmpfs` with permission `1777` (sticky bit set). |
+| `configMap` mounted with `subPath` | Accepted | The file is mounted directly into a directory of the image, which isn't world-writable. |
+| `secret` or `projected` | Accepted | The mount directory is a `tmpfs` with permission `1777` (sticky bit set). |
 | `emptyDir` (e.g. populated by an init container) | Rejected | The directory has permission `777` and no sticky bit. |
 
-The file must also be owned by `root` or by the container user. ConfigMap, Secret and projected files are owned by `root`, so `runAsUser` and `fsGroup` don't affect them. Don't set `defaultMode` to a world-writable mode such as `0666` or `0777`.
+Don't set `defaultMode` to a world-writable mode such as `0666` or `0777`.
 
 For example, mount a ConfigMap key with `subPath`:
 
@@ -384,7 +373,8 @@ Supported Operations:
 - **MySQL2**: `query` operations
 - **PostgreSQL**: the "[exec-ish](https://github.com/solarwinds/apm-ruby/blob/main/lib/solarwinds_apm/patch/tag_sql/sw_pg_patch.rb#L15)" operations like `exec` and `query` are supported.
 
-> **⚠️ Limitation:** Currently does not support prepared statements.
+> [!NOTE]
+> Prepared statements are currently not supported.
 
 ### Log Trace Context Integration
 
@@ -419,7 +409,8 @@ http_proxy=http://<proxyHost>:<proxyPort> ruby my.app
 http_proxy=http://<username>:<password>@<proxyHost>:<proxyPort> ruby my.app
 ```
 
-> **Note:** Starting with version 7.0.0, `SW_APM_PROXY` is deprecated in favor of standard HTTP proxy environment variables.
+> [!WARNING]
+> Starting with version 7.0.0, `SW_APM_PROXY` is deprecated in favor of standard HTTP proxy environment variables.
 
 ### Lambda Configuration
 

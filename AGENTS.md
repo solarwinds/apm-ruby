@@ -192,6 +192,12 @@ For complete PR guidelines, see [CONTRIBUTING.md](CONTRIBUTING.md).
 - Include `@param`, `@return`, and usage examples
 - Document configuration options in CONFIGURATION.md
 - Update README.md for user-facing changes
+- In Markdown docs, write notes, tips and warnings as [GitHub alerts](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#alerts) (`> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]`), not bold labels like `**Note:**` or emoji. Put the marker alone on the first line of the blockquote:
+
+  ```markdown
+  > [!NOTE]
+  > Some tests require the `APM_RUBY_TEST_KEY` environment variable.
+  ```
 
 ### OpenTelemetry Integration Patterns
 

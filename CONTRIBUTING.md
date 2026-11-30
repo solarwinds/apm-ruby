@@ -91,7 +91,8 @@ This loads your source code changes directly for quick testing and debugging.
 
 #### Running Tests
 
-> **Note:** Some tests require the `APM_RUBY_TEST_KEY` environment variable. Contact the maintainers if you need access to a test key.
+> [!NOTE]
+> Some tests require the `APM_RUBY_TEST_KEY` environment variable. Contact the maintainers if you need access to a test key.
 
 **Single test file:**
 
