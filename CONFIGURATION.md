@@ -230,36 +230,17 @@ At most one configuration file is loaded:
 
 ### Config File Security
 
-Config files are executed as Ruby code with the application's privileges. On POSIX systems (Linux, macOS), APM Ruby resolves symlinks in the path set by `SW_APM_CONFIG_RUBY`, then refuses to load the file, and logs a warning, if:
+Config files are executed as Ruby code with the application's privileges. On POSIX systems (Linux, macOS), APM Ruby resolves symlinks in the path set by `SW_APM_CONFIG_RUBY`, then refuses to load the file, and logs a warning naming the reason, if:
 
 - the file is world-writable, or
 - any directory in the resolved path, up to `/`, is world-writable without the sticky bit.
 
-These checks only catch obviously unsafe permissions; they don't guarantee that the file is safe to execute. File ownership isn't checked, because depending on the OS and container runtime, a mounted file may keep the host's user ID or be remapped to a user ID that differs from the user running the application. Make sure only trusted users can modify the file and its directories.
+The resolved file is what gets loaded, so a symlink can't be retargeted between the check and the load. File ownership isn't checked, because a mounted file may keep the host's user ID or be remapped to a different one depending on the OS and container runtime. These checks only catch obviously unsafe permissions; make sure only trusted users can modify the file and its directories.
 
-APM Ruby loads the resolved file, so a symlink can't be retargeted between the check and the load.
-
-For example, make the file writable only by its owner:
-
-```bash
-sudo chmod 644 /etc/solarwinds_apm/config.rb
-```
-
-Use `600` instead if the file is owned by the user running the application and shouldn't be readable by others.
-
-Standard locations such as `/etc` or the application user's home directory already meet the directory requirements. Common reasons a file is rejected:
-
-- The file was made world-writable, for example with `chmod 666` or `chmod -R 777` to work around permission errors. Remove the world-write permission (`chmod o-w`).
-- The file is under a world-writable directory without the sticky bit, such as a shared mount with permission `777`. Move the file or fix that directory's permissions.
-
-For Docker and Kubernetes, see [Containers (Docker and Kubernetes)](#containers-docker-and-kubernetes).
-
-The warning names the file or directory that failed the check and the reason.
-
-These checks don't apply to the Rails initializer `config/initializers/solarwinds_apm.rb`, because Rails loads every file in `config/initializers` regardless. Protect it like the rest of your application code.
+The checks don't apply to the Rails initializer `config/initializers/solarwinds_apm.rb`, because Rails loads every file in `config/initializers` regardless. For Docker and Kubernetes, see [Containers (Docker and Kubernetes)](#containers-docker-and-kubernetes).
 
 > [!NOTE]
-> File permissions is only checked on POSIX systems.
+> File permissions are only checked on POSIX systems.
 
 ### Containers (Docker and Kubernetes)
 
