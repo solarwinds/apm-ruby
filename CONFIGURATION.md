@@ -210,6 +210,9 @@ SolarWindsAPM::Config[:tag_sql] = true
 export SW_APM_CONFIG_RUBY=/etc/solarwinds_apm/config.rb
 ```
 
+> [!NOTE]
+> Starting with version 7.1.2, the configuration file is no longer auto-discovered; a warning is logged for the deprecated behavior where `solarwinds_apm_config.rb` was loaded from the current working directory.
+
 #### Custom Location
 
 Rails applications can also use a different file by setting `SW_APM_CONFIG_RUBY` to its absolute path:
@@ -256,7 +259,7 @@ The warning names the file or directory that failed the check and the reason.
 These checks don't apply to the Rails initializer `config/initializers/solarwinds_apm.rb`, because Rails loads every file in `config/initializers` regardless. Protect it like the rest of your application code.
 
 > [!NOTE]
-> On non-POSIX systems (Windows), file permission bits aren't meaningful, so APM Ruby skips these checks. Secure the configuration file with Windows ACLs instead.
+> File permissions is only checked on POSIX systems.
 
 ### Containers (Docker and Kubernetes)
 
@@ -374,7 +377,7 @@ Supported Operations:
 - **PostgreSQL**: the "[exec-ish](https://github.com/solarwinds/apm-ruby/blob/main/lib/solarwinds_apm/patch/tag_sql/sw_pg_patch.rb#L15)" operations like `exec` and `query` are supported.
 
 > [!NOTE]
-> Prepared statements are currently not supported.
+> Currently does not support prepared statements.
 
 ### Log Trace Context Integration
 
@@ -409,7 +412,7 @@ http_proxy=http://<proxyHost>:<proxyPort> ruby my.app
 http_proxy=http://<username>:<password>@<proxyHost>:<proxyPort> ruby my.app
 ```
 
-> [!WARNING]
+> [!NOTE]
 > Starting with version 7.0.0, `SW_APM_PROXY` is deprecated in favor of standard HTTP proxy environment variables.
 
 ### Lambda Configuration
