@@ -235,80 +235,12 @@ Config files are executed as Ruby code with the application's privileges. On POS
 - the file is world-writable, or
 - any directory in the resolved path, up to `/`, is world-writable without the sticky bit.
 
-The resolved file is what gets loaded, so a symlink can't be retargeted between the check and the load. File ownership isn't checked, because a mounted file may keep the host's user ID or be remapped to a different one depending on the OS and container runtime. These checks only catch obviously unsafe permissions; make sure only trusted users can modify the file and its directories.
-
-The checks don't apply to the Rails initializer `config/initializers/solarwinds_apm.rb`, because Rails loads every file in `config/initializers` regardless. For Docker and Kubernetes, see [Containers (Docker and Kubernetes)](#containers-docker-and-kubernetes).
-
 > [!NOTE]
-> File permissions are only checked on POSIX systems.
+> File permissions are only checked on POSIX systems, and do not apply to the Rails initializer `config/initializers/solarwinds_apm.rb`.
 
-### Containers (Docker and Kubernetes)
+#### Containers (Docker and Kubernetes)
 
-Rails applications that use `config/initializers/solarwinds_apm.rb` without setting `SW_APM_CONFIG_RUBY` aren't affected by the [Config File Security](#config-file-security) checks. When `SW_APM_CONFIG_RUBY` is set in a container, only permission bits are checked, so the result doesn't depend on which user the container runs as or how the runtime maps the owner of mounted files. A file with permission `644` in a directory that isn't world-writable, such as `/etc/solarwinds_apm`, works for any container user.
-
-#### Docker
-
-Copy the file outside the application directory and set its permission:
-
-```dockerfile
-COPY solarwinds_apm_config.rb /etc/solarwinds_apm/config.rb
-RUN chmod 644 /etc/solarwinds_apm/config.rb
-ENV SW_APM_CONFIG_RUBY=/etc/solarwinds_apm/config.rb
-```
-
-The file is rejected if it or one of its directories is world-writable, for example after `chmod -R 777` was used to work around permission errors, or when it's bind-mounted (`docker run -v`, Compose `volumes`) from a host directory with permission `777`. Bind-mounted files keep their host permission bits.
-
-#### Kubernetes
-
-How the file is mounted determines whether it passes the checks:
-
-| Volume type | Result | Reason |
-|---|---|---|
-| `configMap` mounted as a directory | Rejected | The kubelet creates the mount directory with permission `777` and no sticky bit, even though the volume is mounted read-only. |
-| `configMap` mounted with `subPath` | Accepted | The file is mounted directly into a directory of the image, which isn't world-writable. |
-| `secret` or `projected` | Accepted | The mount directory is a `tmpfs` with permission `1777` (sticky bit set). |
-| `emptyDir` (e.g. populated by an init container) | Rejected | The directory has permission `777` and no sticky bit. |
-
-Don't set `defaultMode` to a world-writable mode such as `0666` or `0777`.
-
-For example, mount a ConfigMap key with `subPath`:
-
-```yaml
-apiVersion: v1
-kind: Pod
-metadata:
-  name: my-app
-spec:
-  containers:
-    - name: app
-      image: my-app:latest
-      env:
-        - name: SW_APM_CONFIG_RUBY
-          value: /etc/solarwinds_apm/config.rb
-      volumeMounts:
-        - name: solarwinds-apm-config
-          mountPath: /etc/solarwinds_apm/config.rb
-          subPath: config.rb
-  volumes:
-    - name: solarwinds-apm-config
-      configMap:
-        name: solarwinds-apm-config
-```
-
-Files mounted with `subPath` don't receive ConfigMap updates. This doesn't matter here, because the configuration file is only read when the application starts.
-
-Or mount a Secret as a directory:
-
-```yaml
-      volumeMounts:
-        - name: solarwinds-apm-config
-          mountPath: /etc/solarwinds_apm
-          readOnly: true
-  volumes:
-    - name: solarwinds-apm-config
-      secret:
-        secretName: solarwinds-apm-config
-```
+When setting `SW_APM_CONFIG_RUBY` in containers, either copy the configuration file into the image and set safe permissions on it and its parent directories, or, in Kubernetes, mount a ConfigMap key with `subPath` into a non-world-writable directory. For example:
 
 ## Configuration Topics
 
