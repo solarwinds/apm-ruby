@@ -211,7 +211,7 @@ export SW_APM_CONFIG_RUBY=/etc/solarwinds_apm/config.rb
 ```
 
 > [!NOTE]
-> Starting with version 7.1.2, the configuration file is no longer auto-discovered; a warning is logged for the deprecated behavior where `solarwinds_apm_config.rb` was loaded from the current working directory.
+> Starting with version 8.0.0, the configuration file is no longer auto-discovered; a warning is logged for the deprecated behavior where `solarwinds_apm_config.rb` was loaded from the current working directory.
 
 ### Config File Selection
 
