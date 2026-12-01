@@ -193,7 +193,7 @@ For Rails applications, use the built-in generator to create a configuration fil
 bundle exec rails generate solarwinds_apm:install
 ```
 
-This creates `config/initializers/solarwinds_apm.rb` with documented configuration options.
+This creates `config/initializers/solarwinds_apm.rb` with documented configuration options. To use a different file, set `SW_APM_CONFIG_RUBY` to its absolute path (see [Config File Selection](#config-file-selection)).
 
 #### Non-Rails Applications
 
@@ -212,14 +212,6 @@ export SW_APM_CONFIG_RUBY=/etc/solarwinds_apm/config.rb
 
 > [!NOTE]
 > Starting with version 7.1.2, the configuration file is no longer auto-discovered; a warning is logged for the deprecated behavior where `solarwinds_apm_config.rb` was loaded from the current working directory.
-
-#### Custom Location
-
-Rails applications can also use a different file by setting `SW_APM_CONFIG_RUBY` to its absolute path:
-
-```bash
-export SW_APM_CONFIG_RUBY=/path/to/your/config.rb
-```
 
 ### Config File Selection
 

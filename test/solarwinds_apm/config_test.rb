@@ -674,9 +674,12 @@ describe 'Config Test' do
     end
 
     it 'does not resolve the rails initializer against the filesystem root for non-Rails applications' do
-      capture_logs(:warn) do
-        File.stub(:file?, true) { assert_nil SolarWindsAPM::Config.rails_config_file }
+      config_file = nil
+      capture_logs(:warn) do # silences the legacy config warning triggered by the stub
+        File.stub(:file?, true) { config_file = SolarWindsAPM::Config.rails_config_file }
       end
+
+      assert_nil config_file
     end
 
     it 'warns about a legacy cwd config file when the Rails root cannot be determined' do
