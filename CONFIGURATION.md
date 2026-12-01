@@ -234,6 +234,27 @@ Config files are executed as Ruby code with the application's privileges. On POS
 
 When setting `SW_APM_CONFIG_RUBY` in containers, either copy the configuration file into the image and set safe permissions on it and its parent directories, or, in Kubernetes, mount a ConfigMap key with `subPath` into a non-world-writable directory. For example:
 
+```yaml
+spec:
+  containers:
+    - name: app
+      image: my-app:latest
+      env:
+        - name: SW_APM_CONFIG_RUBY
+          value: /etc/solarwinds_apm/config.rb
+      volumeMounts:
+        - name: solarwinds-apm-config
+          mountPath: /etc/solarwinds_apm/config.rb
+          subPath: config.rb
+  volumes:
+    - name: solarwinds-apm-config
+      configMap:
+        name: solarwinds-apm-config
+        defaultMode: 0644
+```
+
+The example assumes `/etc/solarwinds_apm` exists in the image and isn’t world-writable. `defaultMode` sets the file’s permissions; `subPath` avoids relying on the ConfigMap volume directory’s permissions.
+
 ## Configuration Topics
 
 ### Transaction Filtering
