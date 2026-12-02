@@ -187,7 +187,8 @@ For file-type specific guidance (Ruby files, YAML, Markdown, etc.), refer to the
 - Test files (`*_test.rb`) - `ruby.instructions.md`
 - Configuration files (YAML, JSON) - `coding.instructions.md`
 
-**Note**: These instruction files are automatically applied by GitHub Copilot based on the `applyTo` glob patterns specified in their frontmatter.
+> [!NOTE]
+> These instruction files are automatically applied by GitHub Copilot based on the `applyTo` glob patterns specified in their frontmatter.
 
 ## General Best Practices
 

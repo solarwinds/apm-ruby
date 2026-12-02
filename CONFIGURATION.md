@@ -136,7 +136,8 @@ For advanced use cases, you can configure OpenTelemetry instrumentation librarie
 
 ### Prerequisites
 
-> **⚠️ Important:** Programmatic configuration requires disabling auto-configuration:
+> [!IMPORTANT]
+> Programmatic configuration requires disabling auto-configuration:
 
 ```bash
 export SW_APM_AUTO_CONFIGURE=false
@@ -179,7 +180,8 @@ SolarWindsAPM::OTelConfig.initialize_with_config do |config|
 end
 ```
 
-> **Reference:** Consult individual [instrumentation README files](https://github.com/open-telemetry/opentelemetry-ruby-contrib/tree/main/instrumentation) for complete configuration options.
+> [!NOTE]
+> Consult individual [instrumentation README files](https://github.com/open-telemetry/opentelemetry-ruby-contrib/tree/main/instrumentation) for complete configuration options.
 
 ## Configuration Files
 
@@ -195,26 +197,67 @@ For Rails applications, use the built-in generator to create a configuration fil
 bundle exec rails generate solarwinds_apm:install
 ```
 
-This creates `config/initializers/solarwinds_apm.rb` with documented configuration options.
+This creates `config/initializers/solarwinds_apm.rb` with documented configuration options. To use a different file, set `SW_APM_CONFIG_RUBY` to its absolute path (see [Config File Selection](#config-file-selection)).
 
 #### Non-Rails Applications
 
-Create a file named `solarwinds_apm_config.rb` in your application's root directory:
+Create the configuration file anywhere (for example `/etc/solarwinds_apm/config.rb`) and set `SW_APM_CONFIG_RUBY` to its **absolute** path:
 
 ```ruby
-# solarwinds_apm_config.rb
+# /etc/solarwinds_apm/config.rb
 SolarWindsAPM::Config[:service_key] = 'your-token:your-service'
 SolarWindsAPM::Config[:debug_level] = 3
 SolarWindsAPM::Config[:tag_sql] = true
 ```
 
-#### Custom Location
-
-Override the default configuration file location:
-
 ```bash
-export SW_APM_CONFIG_RUBY=/path/to/your/config.rb
+export SW_APM_CONFIG_RUBY=/etc/solarwinds_apm/config.rb
 ```
+
+> [!NOTE]
+> Starting with version 8.0.0, the configuration file is no longer auto-discovered; a warning is logged for the deprecated behavior where `solarwinds_apm_config.rb` was loaded from the current working directory.
+
+### Config File Selection
+
+At most one configuration file is loaded:
+
+1. If `SW_APM_CONFIG_RUBY` is set, only that file is used. It must be an absolute path to a file. A relative path, a directory, or a missing file means no configuration file is loaded, and APM Ruby doesn't fall back to the Rails initializer.
+2. Otherwise, for Rails applications only, APM Ruby loads `config/initializers/solarwinds_apm.rb` from the Rails application root. The root is `Rails.root` when it's available, or the directory of the absolute `BUNDLE_GEMFILE` set by the Rails `config/boot.rb`. The current working directory is never searched.
+
+### Config File Security
+
+Config files are executed as Ruby code with the application's privileges. On POSIX systems (Linux, macOS), APM Ruby resolves symlinks in the path set by `SW_APM_CONFIG_RUBY`, then refuses to load the file, and logs a warning naming the reason, if:
+
+- the file is world-writable, or
+- any directory in the resolved path, up to `/`, is world-writable without the sticky bit.
+
+> [!NOTE]
+> File permissions are only checked on POSIX systems, and do not apply to the Rails initializer `config/initializers/solarwinds_apm.rb`.
+
+#### Containers (Docker and Kubernetes)
+
+When setting `SW_APM_CONFIG_RUBY` in containers, either copy the configuration file into the image and set safe permissions on it and its parent directories, or, in Kubernetes, mount a ConfigMap key with `subPath` into a non-world-writable directory. For example:
+
+```yaml
+spec:
+  containers:
+    - name: app
+      image: my-app:latest
+      env:
+        - name: SW_APM_CONFIG_RUBY
+          value: /etc/solarwinds_apm/config.rb
+      volumeMounts:
+        - name: solarwinds-apm-config
+          mountPath: /etc/solarwinds_apm/config.rb
+          subPath: config.rb
+  volumes:
+    - name: solarwinds-apm-config
+      configMap:
+        name: solarwinds-apm-config
+        defaultMode: 0644
+```
+
+The example assumes `/etc/solarwinds_apm` exists in the image and isn’t world-writable. `defaultMode` sets the file’s permissions; `subPath` avoids relying on the ConfigMap volume directory’s permissions.
 
 ## Configuration Topics
 
@@ -263,7 +306,8 @@ Supported Operations:
 - **MySQL2**: `query` operations
 - **PostgreSQL**: the "[exec-ish](https://github.com/solarwinds/apm-ruby/blob/main/lib/solarwinds_apm/patch/tag_sql/sw_pg_patch.rb#L15)" operations like `exec` and `query` are supported.
 
-> **⚠️ Limitation:** Currently does not support prepared statements.
+> [!NOTE]
+> Currently does not support prepared statements.
 
 ### Log Trace Context Integration
 
@@ -298,7 +342,8 @@ http_proxy=http://<proxyHost>:<proxyPort> ruby my.app
 http_proxy=http://<username>:<password>@<proxyHost>:<proxyPort> ruby my.app
 ```
 
-> **Note:** Starting with version 7.0.0, `SW_APM_PROXY` is deprecated in favor of standard HTTP proxy environment variables.
+> [!NOTE]
+> Starting with version 7.0.0, `SW_APM_PROXY` is deprecated in favor of standard HTTP proxy environment variables.
 
 ### Lambda Configuration
 
@@ -318,7 +363,7 @@ export SW_APM_TRANSACTION_NAME=my-lambda-function
 | -------------------- | --------------- | ----------- | ------- |
 | `SW_APM_AUTO_CONFIGURE` | N/A  | By default the library is configured to work out-of-the-box with all automatic instrumentation libraries enabled. Set this to `false` to custom initialize the library with configuration options for instrumentation, see [Programmatic Configuration](#programmatic-configuration) for details. | `true` |
 | `SW_APM_COLLECTOR` | N/A | Override the default collector endpoint to which the library connects and exports data. It should be defined using the format host:port. | `apm.collector.na-01.cloud.solarwinds.com:443` |
-| `SW_APM_CONFIG_RUBY` | N/A | Override the default location for the configuration file. This can be an absolute or relative filename, or the directory under which the `solarwinds_apm_config.rb` file would be looked for. | None |
+| `SW_APM_CONFIG_RUBY` | N/A | Absolute path of the configuration file. Required to load a configuration file in non-Rails applications. Relative paths and directories are rejected. When set, the Rails initializer location is not searched. | None |
 | `SW_APM_DEBUG_LEVEL` | `:debug_level` | Set the library's logging level, valid values are -1 through 6 (least to most verbose). <br> Setting -1 disables logging from the library. | 3 |
 | `SW_APM_ENABLED` | N/A | Enable/disable the library, setting `false` is an alternative to uninstalling `solarwinds_apm` since it will prevent the library from loading. | `true` |
 | `SW_APM_SERVICE_KEY` | `:service_key` | API token and service name in the form of `token:service_name`, **required**. | None |
