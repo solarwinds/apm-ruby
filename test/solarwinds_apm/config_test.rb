@@ -303,6 +303,26 @@ describe 'Config Test' do
       _(SolarWindsAPM::Config[:tag_sql]).must_equal true
       ENV.delete('SW_APM_TAG_SQL')
     end
+
+    it 'applies the defaults without loading the generator template' do
+      original_config_ruby = ENV.delete('SW_APM_CONFIG_RUBY')
+      loaded = []
+
+      SolarWindsAPM::Config.stub(:load, ->(file) { loaded << file }) { SolarWindsAPM::Config.initialize }
+
+      assert_empty loaded
+      assert_equal :enabled, SolarWindsAPM::Config[:tracing_mode]
+    ensure
+      ENV['SW_APM_CONFIG_RUBY'] = original_config_ruby if original_config_ruby
+    end
+
+    it 'does not share the default transaction_settings between initializations' do
+      SolarWindsAPM::Config[:transaction_settings] << { regexp: '/healthcheck' }
+      SolarWindsAPM::Config.initialize
+
+      assert_equal [], SolarWindsAPM::Config[:transaction_settings]
+      assert_equal [], SolarWindsAPM::Config::DEFAULT_CONFIG[:transaction_settings]
+    end
   end
 
   describe 'enable_disable_config tested via []= assignment' do
@@ -668,38 +688,22 @@ describe 'Config Test' do
       warnings = capture_logs(:warn) { Dir.chdir(@cwd) { SolarWindsAPM::Config.load_config_file } }
 
       assert_nil SolarWindsAPM::Config[:config_file_marker]
-      assert_equal ['[SolarWindsAPM::Config/rails_config_file] Set SW_APM_CONFIG_RUBY to its absolute path to load it. ' \
+      assert_equal ['[SolarWindsAPM::Config/warn_legacy_config_file] Set SW_APM_CONFIG_RUBY to its absolute path to load it. ' \
                     'Legacy file solarwinds_apm_config.rb is no longer loaded.'],
                    warnings
     end
 
-    it 'does not resolve the rails initializer against the filesystem root for non-Rails applications' do
-      config_file = nil
-      capture_logs(:warn) do # silences the legacy config warning triggered by the stub
-        File.stub(:file?, true) { config_file = SolarWindsAPM::Config.rails_config_file }
+    it 'does not load the rails initializer, which is loaded by Rails itself' do
+      write_config(File.join(@app_dir, 'config/initializers/solarwinds_apm.rb'), 'app_rails')
+      ENV['BUNDLE_GEMFILE'] = File.join(@app_dir, 'Gemfile')
+      loaded = []
+
+      SolarWindsAPM::Config.stub(:load, ->(file) { loaded << file }) do
+        with_rails_root(@app_dir) { Dir.chdir(@app_dir) { SolarWindsAPM::Config.load_config_file } }
       end
 
-      assert_nil config_file
-    end
-
-    it 'warns about a legacy cwd config file when the Rails root cannot be determined' do
-      write_config(File.join(@cwd, 'solarwinds_apm_config.rb'), 'cwd_default')
-
-      warnings = capture_logs(:warn) { with_rails_root(nil) { Dir.chdir(@cwd) { SolarWindsAPM::Config.load_config_file } } }
-
+      assert_empty loaded
       assert_nil SolarWindsAPM::Config[:config_file_marker]
-      assert_equal ['[SolarWindsAPM::Config/rails_config_file] Set SW_APM_CONFIG_RUBY to its absolute path to load it. ' \
-                    'Legacy file solarwinds_apm_config.rb is no longer loaded.'],
-                   warnings
-    end
-
-    it 'loads the rails initializer from Rails.root instead of cwd' do
-      write_config(File.join(@cwd, 'config/initializers/solarwinds_apm.rb'), 'cwd_rails')
-      write_config(File.join(@app_dir, 'config/initializers/solarwinds_apm.rb'), 'app_rails')
-
-      with_rails_root(@app_dir) { Dir.chdir(@cwd) { SolarWindsAPM::Config.load_config_file } }
-
-      assert_equal 'app_rails', SolarWindsAPM::Config[:config_file_marker]
     end
 
     it 'does not load the gem default file from the Rails root' do
@@ -710,32 +714,16 @@ describe 'Config Test' do
       assert_nil SolarWindsAPM::Config[:config_file_marker]
     end
 
-    it 'resolves the rails root from an absolute BUNDLE_GEMFILE before the application is defined' do
-      write_config(File.join(@cwd, 'config/initializers/solarwinds_apm.rb'), 'cwd_rails')
-      write_config(File.join(@app_dir, 'config/initializers/solarwinds_apm.rb'), 'app_rails')
-      ENV['BUNDLE_GEMFILE'] = File.join(@app_dir, 'Gemfile')
+    it 'treats an empty SW_APM_CONFIG_RUBY as unset' do
+      write_config(File.join(@cwd, 'solarwinds_apm_config.rb'), 'cwd_default')
+      ENV['SW_APM_CONFIG_RUBY'] = '  '
 
-      with_rails_root(nil) { Dir.chdir(@cwd) { SolarWindsAPM::Config.load_config_file } }
-
-      assert_equal 'app_rails', SolarWindsAPM::Config[:config_file_marker]
-    end
-
-    it 'does not resolve the rails root from a relative BUNDLE_GEMFILE' do
-      write_config(File.join(@cwd, 'config/initializers/solarwinds_apm.rb'), 'cwd_rails')
-      ENV['BUNDLE_GEMFILE'] = 'Gemfile'
-
-      with_rails_root(nil) { Dir.chdir(@cwd) { SolarWindsAPM::Config.load_config_file } }
+      warnings = capture_logs(:warn) { Dir.chdir(@cwd) { SolarWindsAPM::Config.load_config_file } }
 
       assert_nil SolarWindsAPM::Config[:config_file_marker]
-    end
-
-    it 'treats an empty SW_APM_CONFIG_RUBY as unset' do
-      write_config(File.join(@app_dir, 'config/initializers/solarwinds_apm.rb'), 'app_rails')
-      ENV['SW_APM_CONFIG_RUBY'] = ''
-
-      with_rails_root(@app_dir) { SolarWindsAPM::Config.load_config_file }
-
-      assert_equal 'app_rails', SolarWindsAPM::Config[:config_file_marker]
+      assert_equal ['[SolarWindsAPM::Config/warn_legacy_config_file] Set SW_APM_CONFIG_RUBY to its absolute path to load it. ' \
+                    'Legacy file solarwinds_apm_config.rb is no longer loaded.'],
+                   warnings
     end
 
     it 'does not load a config file rejected by PosixPermissionCheck' do
@@ -760,15 +748,6 @@ describe 'Config Test' do
       SolarWindsAPM::Config.stub(:load, ->(file) { loaded << file }) { SolarWindsAPM::Config.load_config_file }
 
       assert_equal [@checked_file], loaded
-    end
-
-    it 'loads the rails initializer without PosixPermissionCheck checks' do
-      initializer = write_config(File.join(@app_dir, 'config/initializers/solarwinds_apm.rb'), 'app_rails')
-      File.chmod(0o666, initializer)
-
-      with_rails_root(@app_dir) { SolarWindsAPM::Config.load_config_file }
-
-      assert_equal 'app_rails', SolarWindsAPM::Config[:config_file_marker]
     end
   end
 

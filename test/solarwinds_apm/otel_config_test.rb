@@ -136,4 +136,30 @@ describe 'OTelConfig response propagator resolution, initialization validation, 
       assert [true, false].include?(result)
     end
   end
+
+  describe 'defer_to_rails?' do
+    def with_rails(application)
+      original_rails = Object.send(:remove_const, :Rails) if defined?(Rails)
+      rails = Module.new
+      rails.const_set(:Railtie, Class.new)
+      rails.define_singleton_method(:application) { application }
+      Object.const_set(:Rails, rails)
+      yield
+    ensure
+      Object.send(:remove_const, :Rails)
+      Object.const_set(:Rails, original_rails) if original_rails
+    end
+
+    it 'defers while the Rails application is not defined yet (Bundler.require in config/application.rb)' do
+      with_rails(nil) { assert SolarWindsAPM::OTelConfig.defer_to_rails? }
+    end
+
+    it 'does not defer once the Rails application is defined' do
+      with_rails(Object.new) { refute SolarWindsAPM::OTelConfig.defer_to_rails? }
+    end
+
+    it 'does not defer without Rails' do
+      refute SolarWindsAPM::OTelConfig.defer_to_rails?
+    end
+  end
 end

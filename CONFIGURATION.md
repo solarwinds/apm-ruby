@@ -30,8 +30,11 @@ Configuration can be set in multiple ways with the following precedence order (h
 
 1. **Environment Variables** - Highest priority
 2. **Programmatic Configuration** - Set in Ruby code
-3. **Configuration Files** - Rails initializer or config file
-4. **Default Values** - Built-in defaults
+3. **Rails Initializer** - `config/initializers/solarwinds_apm.rb`, loaded by Rails after the `SW_APM_CONFIG_RUBY` file, so it overrides that file
+4. **Configuration File** - The file set by `SW_APM_CONFIG_RUBY`
+5. **Default Values** - Built-in defaults
+
+See [Config File Selection](#config-file-selection) for how the Rails initializer and the `SW_APM_CONFIG_RUBY` file are loaded.
 
 ## Environment Variables
 
@@ -197,7 +200,7 @@ For Rails applications, use the built-in generator to create a configuration fil
 bundle exec rails generate solarwinds_apm:install
 ```
 
-This creates `config/initializers/solarwinds_apm.rb` with documented configuration options. To use a different file, set `SW_APM_CONFIG_RUBY` to its absolute path (see [Config File Selection](#config-file-selection)).
+This creates `config/initializers/solarwinds_apm.rb` with documented configuration options. Rails loads this file like any other initializer, and APM Ruby initializes OpenTelemetry only after Rails has loaded all `config/initializers/*.rb` files, so startup settings such as `:service_key` and `:debug_level` set there take effect (see [Config File Selection](#config-file-selection)).
 
 #### Non-Rails Applications
 
@@ -219,10 +222,11 @@ export SW_APM_CONFIG_RUBY=/etc/solarwinds_apm/config.rb
 
 ### Config File Selection
 
-At most one configuration file is loaded:
+1. APM Ruby itself only loads the file set by `SW_APM_CONFIG_RUBY`, once, when the gem is required. It must be an absolute path to a file. A relative path, a directory, or a missing file means no configuration file is loaded. The current working directory is never searched.
+2. In Rails applications, `config/initializers/solarwinds_apm.rb` is loaded by Rails, never by APM Ruby. When `solarwinds_apm` is required by `Bundler.require` (before the Rails application class is defined), OpenTelemetry is initialized after Rails has loaded all `config/initializers/*.rb` files, but before the middleware stack is built. `SolarWindsAPM::Config` settings in any initializer are therefore applied, and they override the values from the `SW_APM_CONFIG_RUBY` file for the same keys. Environment variables still take precedence over both.
 
-1. If `SW_APM_CONFIG_RUBY` is set, only that file is used. It must be an absolute path to a file. A relative path, a directory, or a missing file means no configuration file is loaded, and APM Ruby doesn't fall back to the Rails initializer.
-2. Otherwise, for Rails applications only, APM Ruby loads `config/initializers/solarwinds_apm.rb` from the Rails application root. The root is `Rails.root` when it's available, or the directory of the absolute `BUNDLE_GEMFILE` set by the Rails `config/boot.rb`. The current working directory is never searched.
+> [!NOTE]
+> If `solarwinds_apm` is required after the Rails application is defined (for example with `require: false` in the Gemfile), OpenTelemetry is initialized immediately, so use environment variables or `SW_APM_CONFIG_RUBY` for the startup settings.
 
 ### Config File Security
 
@@ -232,7 +236,7 @@ Config files are executed as Ruby code with the application's privileges. On POS
 - any directory in the resolved path, up to `/`, is world-writable without the sticky bit.
 
 > [!NOTE]
-> File permissions are only checked on POSIX systems, and do not apply to the Rails initializer `config/initializers/solarwinds_apm.rb`.
+> File permissions are only checked on POSIX systems, and do not apply to the Rails initializer `config/initializers/solarwinds_apm.rb`, which is loaded by Rails.
 
 #### Containers (Docker and Kubernetes)
 
@@ -363,7 +367,7 @@ export SW_APM_TRANSACTION_NAME=my-lambda-function
 | -------------------- | --------------- | ----------- | ------- |
 | `SW_APM_AUTO_CONFIGURE` | N/A  | By default the library is configured to work out-of-the-box with all automatic instrumentation libraries enabled. Set this to `false` to custom initialize the library with configuration options for instrumentation, see [Programmatic Configuration](#programmatic-configuration) for details. | `true` |
 | `SW_APM_COLLECTOR` | N/A | Override the default collector endpoint to which the library connects and exports data. It should be defined using the format host:port. | `apm.collector.na-01.cloud.solarwinds.com:443` |
-| `SW_APM_CONFIG_RUBY` | N/A | Absolute path of the configuration file. Required to load a configuration file in non-Rails applications. Relative paths and directories are rejected. When set, the Rails initializer location is not searched. | None |
+| `SW_APM_CONFIG_RUBY` | N/A | Absolute path of the configuration file. Required to load a configuration file in non-Rails applications. Relative paths and directories are rejected. In Rails applications, `config/initializers/solarwinds_apm.rb` is loaded by Rails and applied on top of this file. | None |
 | `SW_APM_DEBUG_LEVEL` | `:debug_level` | Set the library's logging level, valid values are -1 through 6 (least to most verbose). <br> Setting -1 disables logging from the library. | 3 |
 | `SW_APM_ENABLED` | N/A | Enable/disable the library, setting `false` is an alternative to uninstalling `solarwinds_apm` since it will prevent the library from loading. | `true` |
 | `SW_APM_SERVICE_KEY` | `:service_key` | API token and service name in the form of `token:service_name`, **required**. | None |
