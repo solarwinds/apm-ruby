@@ -28,15 +28,6 @@ module SolarWindsAPM
 
     @@config = {}
 
-    DEFAULT_CONFIG = {
-      debug_level: 3,
-      tracing_mode: :enabled,
-      log_traceId: :never,
-      transaction_settings: [],
-      trigger_tracing_mode: :enabled,
-      tag_sql: false
-    }.freeze
-
     LEGACY_CONFIG_FILE = 'solarwinds_apm_config.rb'
 
     ##
@@ -149,14 +140,13 @@ module SolarWindsAPM
     ##
     # initialize
     #
-    # Initializer method to set everything up with a default configuration (DEFAULT_CONFIG),
-    # then apply the SW_APM_CONFIG_RUBY config file.
+    # Initializer method to reset the configuration, then apply the SW_APM_CONFIG_RUBY config file.
+    # Default values are applied where each setting is read, e.g. (ENV['SW_APM_DEBUG_LEVEL'] || Config[:debug_level] || 3)
     # This will be called when require 'solarwinds_apm/config' happen
     #
     def self.initialize
+      @@config.clear
       @@config[:transaction_name] = {}
-
-      update!(DEFAULT_CONFIG.transform_values(&:dup))
 
       load_config_file
 

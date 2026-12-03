@@ -279,49 +279,30 @@ describe 'Config Test' do
       SolarWindsAPM::Config.initialize
     end
 
-    it 'initializes with correct default values for all configuration keys' do
-      assert_nil(SolarWindsAPM::Config[:sampling_rate])
-      assert_nil(SolarWindsAPM::Config[:sample_rate])
-      _(SolarWindsAPM::Config[:transaction_settings].class).must_equal Array
-      _(SolarWindsAPM::Config[:trigger_tracing_mode]).must_equal :enabled
-      _(SolarWindsAPM::Config[:tracing_mode]).must_equal :enabled
-      _(SolarWindsAPM::Config[:debug_level]).must_equal 3
-      _(SolarWindsAPM::Config[:log_traceId]).must_equal :never
-      _(SolarWindsAPM::Config[:tag_sql]).must_equal false
+    it 'leaves the settings unset so the code reading them applies the defaults' do
+      %i[transaction_settings trigger_tracing_mode tracing_mode debug_level log_traceId tag_sql].each do |key|
+        assert_nil(SolarWindsAPM::Config[key], "#{key} should not have a stored default")
+      end
     end
 
-    it 'check SW_APM_TRIGGER_TRACING_MODE env var overriding' do
-      ENV['SW_APM_TRIGGER_TRACING_MODE'] = 'disabled'
-      SolarWindsAPM::Config.initialize
-      _(SolarWindsAPM::Config[:trigger_tracing_mode]).must_equal :disabled
-      ENV.delete('SW_APM_TRIGGER_TRACING_MODE')
-    end
-
-    it 'check SW_APM_TAG_SQL env var overriding' do
-      ENV['SW_APM_TAG_SQL'] = 'true'
-      SolarWindsAPM::Config.initialize
-      _(SolarWindsAPM::Config[:tag_sql]).must_equal true
-      ENV.delete('SW_APM_TAG_SQL')
-    end
-
-    it 'applies the defaults without loading the generator template' do
+    it 'applies SW_APM_CONFIG_RUBY without loading the generator template' do
       original_config_ruby = ENV.delete('SW_APM_CONFIG_RUBY')
       loaded = []
 
       SolarWindsAPM::Config.stub(:load, ->(file) { loaded << file }) { SolarWindsAPM::Config.initialize }
 
       assert_empty loaded
-      assert_equal :enabled, SolarWindsAPM::Config[:tracing_mode]
+      assert_nil SolarWindsAPM::Config[:tracing_mode]
     ensure
       ENV['SW_APM_CONFIG_RUBY'] = original_config_ruby if original_config_ruby
     end
 
-    it 'does not share the default transaction_settings between initializations' do
-      SolarWindsAPM::Config[:transaction_settings] << { regexp: '/healthcheck' }
+    it 'resets the settings changed before initialization' do
+      SolarWindsAPM::Config[:transaction_settings] = [{ regexp: '/healthcheck' }]
       SolarWindsAPM::Config.initialize
 
-      assert_equal [], SolarWindsAPM::Config[:transaction_settings]
-      assert_equal [], SolarWindsAPM::Config::DEFAULT_CONFIG[:transaction_settings]
+      assert_nil SolarWindsAPM::Config[:transaction_settings]
+      assert_nil SolarWindsAPM::Config[:disabled_regexps]
     end
   end
 
@@ -454,72 +435,6 @@ describe 'Config Test' do
   end
 
   describe '[]= key handling' do
-    it 'warns on deprecated sampling_rate' do
-      original = SolarWindsAPM::Config[:sampling_rate]
-      warned = false
-      SolarWindsAPM.logger.stub(:warn, ->(_msg = nil, &block) { warned = true if block&.call&.include?('[Deprecated] sampling_rate') }) do
-        SolarWindsAPM::Config[:sampling_rate] = 100
-      end
-      assert warned, 'Expected a deprecation warning for sampling_rate'
-    ensure
-      SolarWindsAPM::Config.class_variable_get(:@@config)[:sampling_rate] = original
-    end
-
-    it 'warns on deprecated sample_rate' do
-      original = SolarWindsAPM::Config[:sample_rate]
-      warned = false
-      SolarWindsAPM.logger.stub(:warn, ->(_msg = nil, &block) { warned = true if block&.call&.include?('[Deprecated] sample_rate') }) do
-        SolarWindsAPM::Config[:sample_rate] = 100
-      end
-      assert warned, 'Expected a deprecation warning for sample_rate'
-    ensure
-      SolarWindsAPM::Config.class_variable_get(:@@config)[:sample_rate] = original
-    end
-
-    it 'warns on deprecated ec2_metadata_timeout' do
-      original = SolarWindsAPM::Config[:ec2_metadata_timeout]
-      warned = false
-      SolarWindsAPM.logger.stub(:warn, ->(_msg = nil, &block) { warned = true if block&.call&.include?(':ec2_metadata_timeout is deprecated') }) do
-        SolarWindsAPM::Config[:ec2_metadata_timeout] = 1000
-      end
-      assert warned, 'Expected a deprecation warning for ec2_metadata_timeout'
-    ensure
-      SolarWindsAPM::Config.class_variable_get(:@@config)[:ec2_metadata_timeout] = original
-    end
-
-    it 'warns on deprecated http_proxy' do
-      original = SolarWindsAPM::Config[:http_proxy]
-      warned = false
-      SolarWindsAPM.logger.stub(:warn, ->(_msg = nil, &block) { warned = true if block&.call&.include?(':http_proxy is deprecated') }) do
-        SolarWindsAPM::Config[:http_proxy] = 'http://proxy'
-      end
-      assert warned, 'Expected a deprecation warning for http_proxy'
-    ensure
-      SolarWindsAPM::Config.class_variable_get(:@@config)[:http_proxy] = original
-    end
-
-    it 'warns on deprecated hostname_alias' do
-      original = SolarWindsAPM::Config[:hostname_alias]
-      warned = false
-      SolarWindsAPM.logger.stub(:warn, ->(_msg = nil, &block) { warned = true if block&.call&.include?(':hostname_alias is deprecated') }) do
-        SolarWindsAPM::Config[:hostname_alias] = 'alias'
-      end
-      assert warned, 'Expected a deprecation warning for hostname_alias'
-    ensure
-      SolarWindsAPM::Config.class_variable_get(:@@config)[:hostname_alias] = original
-    end
-
-    it 'warns on deprecated log_args' do
-      original = SolarWindsAPM::Config[:log_args]
-      warned = false
-      SolarWindsAPM.logger.stub(:warn, ->(_msg = nil, &block) { warned = true if block&.call&.include?(':log_args is deprecated') }) do
-        SolarWindsAPM::Config[:log_args] = true
-      end
-      assert warned, 'Expected a deprecation warning for log_args'
-    ensure
-      SolarWindsAPM::Config.class_variable_get(:@@config)[:log_args] = original
-    end
-
     it 'handles tracing_mode assignment' do
       original = ENV.fetch('SW_APM_TRACING_MODE', nil)
       ENV.delete('SW_APM_TRACING_MODE')
@@ -662,6 +577,28 @@ describe 'Config Test' do
       assert_equal 'checked', SolarWindsAPM::Config[:config_file_marker]
     end
 
+    it 'lets later Config assignments (Rails initializer) override the SW_APM_CONFIG_RUBY file, and leaves unset keys to the readers' do
+      config_file = File.join(@tmpdir, 'precedence.rb')
+      File.write(config_file, "SolarWindsAPM::Config[:tracing_mode] = :disabled\nSolarWindsAPM::Config[:trigger_tracing_mode] = :disabled\n")
+      File.chmod(0o644, config_file)
+      ENV['SW_APM_CONFIG_RUBY'] = config_file
+
+      SolarWindsAPM::Config.initialize
+
+      assert_equal :disabled, SolarWindsAPM::Config[:tracing_mode]
+      assert_equal :disabled, SolarWindsAPM::Config[:trigger_tracing_mode]
+      assert_nil SolarWindsAPM::Config[:tag_sql]
+
+      # config/initializers/solarwinds_apm.rb is loaded by Rails after the gem is required
+      SolarWindsAPM::Config[:tracing_mode] = :enabled
+
+      assert_equal :enabled, SolarWindsAPM::Config[:tracing_mode]
+      assert_equal :disabled, SolarWindsAPM::Config[:trigger_tracing_mode]
+    ensure
+      ENV.delete('SW_APM_CONFIG_RUBY')
+      SolarWindsAPM::Config.initialize
+    end
+
     it 'does not load a relative SW_APM_CONFIG_RUBY resolved against cwd' do
       write_config(File.join(@cwd, 'solarwinds_apm_config.rb'), 'cwd_default')
       ENV['SW_APM_CONFIG_RUBY'] = 'solarwinds_apm_config.rb'
@@ -688,7 +625,7 @@ describe 'Config Test' do
       warnings = capture_logs(:warn) { Dir.chdir(@cwd) { SolarWindsAPM::Config.load_config_file } }
 
       assert_nil SolarWindsAPM::Config[:config_file_marker]
-      assert_equal ['[SolarWindsAPM::Config/warn_legacy_config_file] Set SW_APM_CONFIG_RUBY to its absolute path to load it. ' \
+      assert_equal ['[SolarWindsAPM::Config/load_config_file] Set SW_APM_CONFIG_RUBY to its absolute path to load it. ' \
                     'Legacy file solarwinds_apm_config.rb is no longer loaded.'],
                    warnings
     end
@@ -721,7 +658,7 @@ describe 'Config Test' do
       warnings = capture_logs(:warn) { Dir.chdir(@cwd) { SolarWindsAPM::Config.load_config_file } }
 
       assert_nil SolarWindsAPM::Config[:config_file_marker]
-      assert_equal ['[SolarWindsAPM::Config/warn_legacy_config_file] Set SW_APM_CONFIG_RUBY to its absolute path to load it. ' \
+      assert_equal ['[SolarWindsAPM::Config/load_config_file] Set SW_APM_CONFIG_RUBY to its absolute path to load it. ' \
                     'Legacy file solarwinds_apm_config.rb is no longer loaded.'],
                    warnings
     end

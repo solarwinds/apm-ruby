@@ -29,7 +29,7 @@ module SolarWindsAPM
       resolve_response_propagator
 
       # dbo: traceparent injection as sql comments
-      require_relative 'patch/tag_sql_patch' if SolarWindsAPM::Config[:tag_sql]
+      require_relative 'patch/tag_sql_patch' if tag_sql_enabled?
 
       # endpoint and service_key for non-lambda
       otlp_endpoint = nil
@@ -92,9 +92,9 @@ module SolarWindsAPM
 
       # collector, service and headers are used for http sampler get settings
       sampler_config = {
-        tracing_mode: SolarWindsAPM::Config[:tracing_mode],
-        trigger_trace_enabled: SolarWindsAPM::Config[:trigger_tracing_mode],
-        transaction_settings: SolarWindsAPM::Config[:transaction_settings]
+        tracing_mode: SolarWindsAPM::Config[:tracing_mode] || :enabled,
+        trigger_trace_enabled: trigger_tracing_mode,
+        transaction_settings: SolarWindsAPM::Config[:transaction_settings] || []
       }
 
       unless otlp_endpoint.nil?
@@ -124,6 +124,31 @@ module SolarWindsAPM
 
     def self.agent_enabled
       @@agent_enabled
+    end
+
+    ##
+    # tag_sql_enabled?
+    #
+    # SW_APM_TAG_SQL (true/false) takes precedence over Config[:tag_sql], which defaults to false.
+    #
+    def self.tag_sql_enabled?
+      env_value = ENV.fetch('SW_APM_TAG_SQL', '').downcase
+      return env_value == 'true' if %w[true false].include?(env_value)
+
+      SolarWindsAPM::Config[:tag_sql] || false
+    end
+
+    ##
+    # trigger_tracing_mode
+    #
+    # SW_APM_TRIGGER_TRACING_MODE (enabled/disabled) takes precedence over Config[:trigger_tracing_mode],
+    # which defaults to :enabled.
+    #
+    def self.trigger_tracing_mode
+      env_value = ENV.fetch('SW_APM_TRIGGER_TRACING_MODE', '').downcase
+      return env_value.to_sym if %w[enabled disabled].include?(env_value)
+
+      SolarWindsAPM::Config[:trigger_tracing_mode] || :enabled
     end
 
     def self.resolve_response_propagator

@@ -28,11 +28,11 @@ require 'solarwinds_apm'
 
 Configuration can be set in multiple ways with the following precedence order (highest to lowest):
 
-1. **Environment Variables** - Highest priority
+1. **Environment Variables** - Highest priority, for the settings that have one (see the [Configuration Reference](#configuration-reference))
 2. **Programmatic Configuration** - Set in Ruby code
 3. **Rails Initializer** - `config/initializers/solarwinds_apm.rb`, loaded by Rails after the `SW_APM_CONFIG_RUBY` file, so it overrides that file
 4. **Configuration File** - The file set by `SW_APM_CONFIG_RUBY`
-5. **Default Values** - Built-in defaults
+5. **Default Values** - Built-in defaults, applied only when a setting isn't set by any of the above
 
 See [Config File Selection](#config-file-selection) for how the Rails initializer and the `SW_APM_CONFIG_RUBY` file are loaded.
 
