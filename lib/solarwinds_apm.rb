@@ -24,20 +24,10 @@ begin
     require 'solarwinds_apm/otel_config'
 
     if ENV['SW_APM_AUTO_CONFIGURE'] != 'false'
-      SolarWindsAPM::OTelConfig.initialize
-      if SolarWindsAPM::OTelConfig.agent_enabled
-        SolarWindsAPM.logger.info '==================================================================='
-        SolarWindsAPM.logger.info "Ruby #{RUBY_VERSION} on platform #{RUBY_PLATFORM}."
-        SolarWindsAPM.logger.info "Current solarwinds_apm version: #{SolarWindsAPM::Version::STRING}."
-        SolarWindsAPM.logger.info "OpenTelemetry version: #{OpenTelemetry::SDK::VERSION}."
-        SolarWindsAPM.logger.info "OpenTelemetry instrumentation version: #{OpenTelemetry::Instrumentation::All::VERSION}."
-        SolarWindsAPM.logger.info '==================================================================='
+      if defined?(Rails::Railtie) && Rails.respond_to?(:application) && Rails.application.nil?
+        require 'solarwinds_apm/railtie'
       else
-        SolarWindsAPM.logger.warn '=============================================================='
-        SolarWindsAPM.logger.warn 'SolarWindsAPM not loaded. SolarWinds APM disabled'
-        SolarWindsAPM.logger.warn 'Please check previous log messages.'
-        SolarWindsAPM.logger.warn '=============================================================='
-        require 'solarwinds_apm/noop'
+        SolarWindsAPM::OTelConfig.initialize_and_log_status
       end
     elsif ENV['SW_APM_AUTO_CONFIGURE'] == 'false'
       SolarWindsAPM.logger.warn '=============================================================='

@@ -14,7 +14,7 @@ module SolarWindsAPM
       include SolarWindsAPM::Logger::Formatter # provides #insert_trace_id
 
       def initialize(logger, level, data, caller_tracing)
-        super if SolarWindsAPM::Config[:log_traceId] == :never
+        super if (SolarWindsAPM::Config[:log_traceId] || :never) == :never
 
         data = insert_trace_id(data)
         super
