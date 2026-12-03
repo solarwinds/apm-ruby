@@ -47,10 +47,7 @@ module SolarWindsAPM
     def self.load_config_file
       env_path = ENV.fetch('SW_APM_CONFIG_RUBY', '').strip
       if env_path.empty?
-        if File.file?(File.join(Dir.pwd, LEGACY_CONFIG_FILE))
-          SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Set SW_APM_CONFIG_RUBY to its absolute path to load it. Legacy file #{LEGACY_CONFIG_FILE} is no longer loaded." }
-          return
-        end
+        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Set SW_APM_CONFIG_RUBY to its absolute path to load it. Legacy file #{LEGACY_CONFIG_FILE} is no longer loaded." } if File.file?(File.join(Dir.pwd, LEGACY_CONFIG_FILE))
       else
         config_file = config_file_from_env(env_path)
         load(config_file) if config_file

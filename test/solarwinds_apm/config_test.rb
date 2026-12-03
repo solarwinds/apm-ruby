@@ -630,6 +630,19 @@ describe 'Config Test' do
                    warnings
     end
 
+    it 'still applies SW_APM_DEBUG_LEVEL when a legacy config file is present' do
+      write_config(File.join(@cwd, 'solarwinds_apm_config.rb'), 'cwd_default')
+      ENV['SW_APM_DEBUG_LEVEL'] = '-1'
+      original_logger = SolarWindsAPM.logger
+
+      capture_logs(:warn) { Dir.chdir(@cwd) { SolarWindsAPM::Config.load_config_file } }
+
+      assert_equal Logger::FATAL, SolarWindsAPM.logger.level
+    ensure
+      ENV.delete('SW_APM_DEBUG_LEVEL')
+      SolarWindsAPM.logger = original_logger
+    end
+
     it 'does not load the rails initializer, which is loaded by Rails itself' do
       write_config(File.join(@app_dir, 'config/initializers/solarwinds_apm.rb'), 'app_rails')
       ENV['BUNDLE_GEMFILE'] = File.join(@app_dir, 'Gemfile')

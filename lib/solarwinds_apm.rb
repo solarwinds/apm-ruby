@@ -24,7 +24,7 @@ begin
     require 'solarwinds_apm/otel_config'
 
     if ENV['SW_APM_AUTO_CONFIGURE'] != 'false'
-      if defined?(::Rails::Railtie) && ::Rails.respond_to?(:application) && ::Rails.application.nil?
+      if defined?(Rails::Railtie) && Rails.respond_to?(:application) && Rails.application.nil?
         require 'solarwinds_apm/railtie'
       else
         SolarWindsAPM::OTelConfig.initialize_and_log_status
