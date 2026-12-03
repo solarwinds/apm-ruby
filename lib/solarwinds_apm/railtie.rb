@@ -18,21 +18,7 @@ module SolarWindsAPM
     initializer 'solarwinds_apm.initialize', after: :load_config_initializers do
       SolarWindsAPM::Config.set_log_level
       SolarWindsAPM::Config.print_config if SolarWindsAPM.logger.level.zero?
-      SolarWindsAPM::OTelConfig.initialize
-      if SolarWindsAPM::OTelConfig.agent_enabled
-        SolarWindsAPM.logger.info '==================================================================='
-        SolarWindsAPM.logger.info "Ruby #{RUBY_VERSION} on platform #{RUBY_PLATFORM}."
-        SolarWindsAPM.logger.info "Current solarwinds_apm version: #{SolarWindsAPM::Version::STRING}."
-        SolarWindsAPM.logger.info "OpenTelemetry version: #{::OpenTelemetry::SDK::VERSION}."
-        SolarWindsAPM.logger.info "OpenTelemetry instrumentation version: #{::OpenTelemetry::Instrumentation::All::VERSION}."
-        SolarWindsAPM.logger.info '==================================================================='
-      else
-        SolarWindsAPM.logger.warn '=============================================================='
-        SolarWindsAPM.logger.warn 'SolarWindsAPM not loaded. SolarWinds APM disabled'
-        SolarWindsAPM.logger.warn 'Please check previous log messages.'
-        SolarWindsAPM.logger.warn '=============================================================='
-        require_relative 'noop'
-      end
+      SolarWindsAPM::OTelConfig.initialize_and_log_status
     rescue StandardError => e
       warn "[solarwinds_apm/error] Problem loading: #{e.inspect}"
       warn e.backtrace
