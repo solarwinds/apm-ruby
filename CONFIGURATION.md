@@ -275,7 +275,6 @@ A file with the `.json` extension is read as JSON and uses the same structure.
 
 > [!NOTE]
 > Environment variable references such as `${MY_SERVICE_KEY}` are not expanded.
-
 > [!IMPORTANT]
 > `SW_APM_CONFIG_RUBY` no longer accepts a Ruby file. If it is set to one, a warning is logged and no configuration is applied.
 
