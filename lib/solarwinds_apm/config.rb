@@ -6,7 +6,9 @@
 #
 # Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
 
+require 'json'
 require 'set'
+require 'yaml'
 require_relative 'support/posix_permission_check'
 
 module SolarWindsAPM
@@ -26,6 +28,15 @@ module SolarWindsAPM
                              5 => { stdlib: ::Logger::DEBUG, otel: 'debug' },
                              6 => { stdlib: ::Logger::DEBUG, otel: 'debug' } }.freeze
 
+    # Log level names of the YAML config file, as :debug_level
+    YAML_LOG_LEVELS = { 'fatal' => 0, 'error' => 1, 'warn' => 2, 'info' => 3, 'debug' => 4 }.freeze
+
+    # Nodes of the YAML config file that are used, all others are ignored
+    YAML_NODES = [%w[tracer_provider sampler swo_http],
+                  %w[distribution solarwinds logging level],
+                  %w[instrumentation/development ruby swo_db sql_tag],
+                  %w[instrumentation/development ruby swo_logger log_traceId]].freeze
+
     @@config = {}
 
     RAILS_CONFIG_FILE = 'config/initializers/solarwinds_apm.rb'
@@ -34,14 +45,14 @@ module SolarWindsAPM
     ##
     # load_config_file
     #
-    # Selects and loads at most one Ruby config file.
+    # Selects and loads at most one config file.
     # Config will be used in OboeInitOptions but ENV variable has higher priority
     #   e.g. ENV['SW_APM_SERVICE_KEY'] || SolarWindsAPM::Config[:service_key]
     #
     # Selection:
-    # 1 - If ENV['SW_APM_CONFIG_RUBY'] is set, it must be the absolute path of the config file.
+    # 1 - If ENV['SW_APM_CONFIG_RUBY'] is set, it must be the absolute path of a YAML or JSON config file.
     #     If it is relative or can't be found, no other location is probed (fail closed).
-    # 2 - Otherwise, only for Rails applications, the prescribed Rails initializer
+    # 2 - Otherwise, only for Rails applications, the prescribed Rails initializer (Ruby code)
     #     <Rails root>/config/initializers/solarwinds_apm.rb (also loaded later by Rails itself).
     #
     # Only the SW_APM_CONFIG_RUBY file is checked with SolarWindsAPM::PosixPermissionCheck.checked_realpath, and its
@@ -50,8 +61,13 @@ module SolarWindsAPM
     #
     def self.load_config_file
       env_path = ENV.fetch('SW_APM_CONFIG_RUBY', '').strip
-      config_file = env_path.empty? ? rails_config_file : config_file_from_env(env_path)
-      load(config_file) if config_file
+      if env_path.empty?
+        config_file = rails_config_file
+        load(config_file) if config_file
+      else
+        config_file = config_file_from_env(env_path)
+        load_yaml_config(config_file) if config_file
+      end
 
       set_log_level # sets SolarWindsAPM::Config[:debug_level], SolarWindsAPM.logger.level
     end
@@ -68,6 +84,33 @@ module SolarWindsAPM
       end
 
       SolarWindsAPM::PosixPermissionCheck.checked_realpath(env_path)
+    end
+
+    ##
+    # load_yaml_config
+    #
+    # Reads a YAML config file (a .json file is converted to YAML first) and applies the settings of YAML_NODES.
+    #
+    def self.load_yaml_config(config_file)
+      content = File.read(config_file, encoding: 'UTF-8')
+      content = JSON.parse(content).to_yaml if File.extname(config_file).casecmp?('.json')
+      data    = YAML.safe_load(content, aliases: true)
+      nodes   = data.is_a?(Hash) ? YAML_NODES.map { |path| data.dig(*path) } : []
+
+      if nodes.compact.empty?
+        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] No supported settings found in #{config_file}. The file must be in YAML or JSON format. No configuration is applied." }
+        return
+      end
+
+      sampler, log_level, sql_tag, log_trace_id = nodes
+      apply_sampler_config(sampler) unless sampler.nil?
+      apply_log_level(log_level) unless log_level.nil?
+      self[:tag_sql]     = sql_tag unless sql_tag.nil?
+      self[:log_traceId] = { true => :traced, false => :never }.fetch(log_trace_id) { log_trace_id.to_sym } unless log_trace_id.nil?
+    rescue StandardError => e
+      # JSON parser messages quote the file content, which may contain the service key
+      reason = e.is_a?(Psych::Exception) ? e.message : e.class
+      SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Failed to load #{config_file} as YAML or JSON: #{reason}. No configuration is applied." }
     end
 
     ##
@@ -89,7 +132,7 @@ module SolarWindsAPM
 
       if rails_root.empty?
         legacy_file = File.join(Dir.pwd, LEGACY_CONFIG_FILE)
-        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Set SW_APM_CONFIG_RUBY to its absolute path to load it. Legacy file #{LEGACY_CONFIG_FILE} is no longer loaded." } if File.file?(legacy_file)
+        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Legacy file #{LEGACY_CONFIG_FILE} is no longer loaded. Move its settings to a YAML file and set SW_APM_CONFIG_RUBY to the absolute path of that file." } if File.file?(legacy_file)
         return nil
       end
 
@@ -255,6 +298,42 @@ module SolarWindsAPM
     end
 
     ####### Below are private methods are not customer facing #######
+
+    # Maps the swo_http sampler settings to the keys used by the Ruby config file
+    def self.apply_sampler_config(sampler)
+      modes = { true => :enabled, false => :disabled }
+      service_key, collector, tracing, trigger_tracing, transaction_settings =
+        sampler.values_at('service_key', 'collector', 'tracing_enabled', 'trigger_tracing_enabled', 'transaction_settings')
+
+      self[:service_key]          = service_key.to_s unless service_key.nil?
+      self[:tracing_mode]         = modes.fetch(tracing, tracing) unless tracing.nil?
+      self[:trigger_tracing_mode] = modes.fetch(trigger_tracing, trigger_tracing) unless trigger_tracing.nil?
+      self[:transaction_settings] = map_transaction_settings(transaction_settings) unless transaction_settings.nil?
+
+      # The collector has no config key, it is only read from the environment variable
+      ENV['SW_APM_COLLECTOR'] = collector.to_s if ENV['SW_APM_COLLECTOR'].to_s.empty? && !collector.nil?
+    end
+    private_class_method :apply_sampler_config
+
+    def self.apply_log_level(log_level)
+      debug_level = YAML_LOG_LEVELS[log_level.to_s.downcase]
+      if debug_level
+        self[:debug_level] = debug_level
+      else
+        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Logging level must be #{YAML_LOG_LEVELS.keys.join('/')} (current setting is #{log_level}). It is ignored." }
+      end
+    end
+    private_class_method :apply_log_level
+
+    # e.g. { 'tracing' => 'disabled', 'regex' => '/.*health.*/' } to { tracing: :disabled, regexp: '.*health.*' }
+    # The enclosing slashes are regex delimiters, not part of the pattern.
+    def self.map_transaction_settings(settings)
+      Array(settings).grep(Hash).map do |setting|
+        { tracing: setting.fetch('tracing', 'disabled').to_s.to_sym,
+          regexp: setting['regex'].to_s.sub(%r{\A/(.*)/\z}m, '\1') }
+      end
+    end
+    private_class_method :map_transaction_settings
 
     def self.compile_settings(settings)
       if !settings.is_a?(Array) || settings.empty?
