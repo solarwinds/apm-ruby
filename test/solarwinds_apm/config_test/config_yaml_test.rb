@@ -167,6 +167,18 @@ describe 'Config YAML Test' do
     end
   end
 
+  it 'applies the other settings when log_traceId has an invalid type' do
+    [123, 1.5, [1], { 'a' => 1 }].each do |value|
+      SolarWindsAPM::Config[:service_key] = nil
+      config = YAML.safe_load(sampler_yaml).merge('instrumentation/development' => { 'ruby' => { 'swo_logger' => { 'log_traceId' => value } } })
+
+      assert_empty load_content('config.yaml', config.to_yaml)
+
+      assert_equal 'token:my-service', SolarWindsAPM::Config[:service_key]
+      refute_includes %i[sampled traced always], SolarWindsAPM::Config[:log_traceId]
+    end
+  end
+
   it 'keeps the precedence of environment variables for the logging level and sql_tag' do
     ENV['SW_APM_DEBUG_LEVEL'] = '1'
     ENV['SW_APM_TAG_SQL'] = 'false'

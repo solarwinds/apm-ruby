@@ -106,7 +106,7 @@ module SolarWindsAPM
       apply_sampler_config(sampler) unless sampler.nil?
       apply_log_level(log_level) unless log_level.nil?
       self[:tag_sql]     = sql_tag unless sql_tag.nil?
-      self[:log_traceId] = { true => :traced, false => :never }.fetch(log_trace_id) { log_trace_id.to_sym } unless log_trace_id.nil?
+      self[:log_traceId] = { true => :traced, false => :never }.fetch(log_trace_id) { log_trace_id.to_s.to_sym } unless log_trace_id.nil?
     rescue StandardError => e
       # JSON parser messages quote the file content, which may contain the service key
       reason = e.is_a?(Psych::Exception) ? e.message : e.class
