@@ -4,7 +4,7 @@
 # All rights reserved.
 
 require 'minitest_helper'
-require_relative '../../lib/solarwinds_apm/config'
+require './lib/solarwinds_apm/config'
 require './lib/solarwinds_apm/otel_config'
 
 describe 'OTelConfig response propagator resolution, initialization validation, and config accessor' do
