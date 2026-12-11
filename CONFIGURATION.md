@@ -214,7 +214,7 @@ Create the configuration file anywhere (for example `/etc/solarwinds_apm/config.
 tracer_provider:
   sampler:
     swo_http:
-      service_key: "your-token:your-service"
+      service_key: ${SW_APM_SERVICE_KEY}
 ```
 
 ```bash
@@ -232,7 +232,7 @@ The file can be an [OpenTelemetry declarative configuration](https://github.com/
 tracer_provider:
   sampler:
     swo_http:
-      service_key: "your-token:your-service"
+      service_key: ${SW_APM_SERVICE_KEY}
       collector: "apm.collector.na-01.cloud.solarwinds.com"
       tracing_enabled: true
       trigger_tracing_enabled: true
@@ -252,6 +252,9 @@ instrumentation/development:
 ```
 
 Each setting corresponds to a key or environment variable in the [Configuration Reference](#configuration-reference). The sample file [examples/solarwinds_apm.yaml](examples/solarwinds_apm.yaml) contains every setting with its default value and a description.
+
+> [!WARNING]
+> Don't write the actual service key (API token) in the YAML file. The file is often committed to source control, copied into images, or readable by other users. Reference an environment variable instead, e.g. `service_key: ${SW_APM_SERVICE_KEY}`, and keep the key in a secret store or the deployment environment.
 
 Settings under `tracer_provider.sampler.swo_http`:
 

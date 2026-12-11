@@ -18,8 +18,10 @@ tracer_provider:
   sampler:
     swo_http:
       # Required. API token and service name, in the form <api-token>:<service-name>.
-      # Overridden by SW_APM_SERVICE_KEY. Can reference another environment variable, e.g. ${MY_APP_SERVICE_KEY}.
-      service_key: "<api-token>:<service-name>"
+      # Read from the SW_APM_SERVICE_KEY environment variable. Can reference another environment variable instead,
+      # e.g. ${MY_APP_SERVICE_KEY}.
+      # WARNING: Don't write the actual service key in this file, keep it in the environment or a secret store.
+      service_key: ${SW_APM_SERVICE_KEY}
 
       # Collector host, optionally with a port. Overridden by SW_APM_COLLECTOR.
       collector: "apm.collector.na-01.cloud.solarwinds.com:443"
