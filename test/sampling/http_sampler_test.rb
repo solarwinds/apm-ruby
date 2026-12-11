@@ -29,7 +29,7 @@ describe 'HttpSampler' do
       collector: collector,
       service: 'test-ruby',
       headers: "Bearer #{headers}",
-      tracing_mode: true,
+      tracing_mode: :enabled,
       trigger_trace_enabled: true
     }
   end

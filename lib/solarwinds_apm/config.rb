@@ -204,12 +204,14 @@ module SolarWindsAPM
     #
     # print configurations one per line
     # to create an output similar to the content of the config file
+    # The service key holds the API token, so its value is never logged
     #
     def self.print_config
       SolarWindsAPM.logger.debug { "[#{name}/#{__method__}] General configurations list blow:" }
       @@config.each do |k, v|
+        value = k == :service_key && !v.to_s.empty? ? '[REDACTED]' : v.inspect
         SolarWindsAPM.logger.debug do
-          "[#{name}/#{__method__}] Config Key/Value: #{k}, #{v.inspect}"
+          "[#{name}/#{__method__}] Config Key/Value: #{k}, #{value}"
         end
       end
       nil

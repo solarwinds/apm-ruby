@@ -5,6 +5,8 @@
 
 # BUNDLE_GEMFILE=gemfiles/unit.gemfile bundle exec ruby -I test test/sampling/sampler_test.rb
 require 'minitest_helper'
+require 'tmpdir'
+require 'fileutils'
 require './lib/solarwinds_apm/sampling'
 require './lib/solarwinds_apm/opentelemetry/solarwinds_propagator'
 require './lib/solarwinds_apm/support/transaction_settings'
@@ -233,7 +235,7 @@ describe 'SamplerTest' do
     end
 
     it 'respects enabled config when no transaction settings' do
-      sampler = TestSampler.new({ local_settings: local_settings(trigger_trace: true, tracing_mode: true), settings: settings(enabled: false) })
+      sampler = TestSampler.new({ local_settings: local_settings(trigger_trace: true, tracing_mode: :enabled), settings: settings(enabled: false) })
 
       replace_sampler(sampler)
 
@@ -253,7 +255,7 @@ describe 'SamplerTest' do
     end
 
     it 'respects disabled config when no transaction settings' do
-      sampler = TestSampler.new({ local_settings: local_settings(trigger_trace: false, tracing_mode: false) })
+      sampler = TestSampler.new({ local_settings: local_settings(trigger_trace: false, tracing_mode: :disabled) })
 
       replace_sampler(sampler)
 
@@ -266,10 +268,44 @@ describe 'SamplerTest' do
       assert_equal 0, spans.length
     end
 
+    it 'respects tracing_enabled false from the YAML config file' do
+      original = %i[tracing_mode trigger_tracing_mode transaction_settings].to_h { |k| [k, SolarWindsAPM::Config[k]] }
+      original_config_file = ENV.fetch('SW_APM_CONFIG_RUBY', nil)
+      dir = File.realpath(Dir.mktmpdir('sw_apm_sampler'))
+      path = File.join(dir, 'config.yaml')
+      File.write(path, "tracer_provider:\n  sampler:\n    swo_http:\n      tracing_enabled: false\n")
+      File.chmod(0o644, path)
+      ENV['SW_APM_CONFIG_RUBY'] = path
+      SolarWindsAPM::Config.load_config_file
+
+      # same mapping as SolarWindsAPM::OTelConfig.initialize
+      sampler = TestSampler.new({
+                                  local_settings: {
+                                    tracing_mode: SolarWindsAPM::Config[:tracing_mode],
+                                    trigger_trace_enabled: SolarWindsAPM::Config[:trigger_tracing_mode],
+                                    transaction_settings: SolarWindsAPM::Config[:transaction_settings]
+                                  },
+                                  settings: settings(enabled: true)
+                                })
+      replace_sampler(sampler)
+
+      tracer.in_span('test') do |span|
+        refute span.recording?
+        span.finish
+      end
+
+      assert_equal :disabled, SolarWindsAPM::Config[:tracing_mode]
+      assert_equal 0, @memory_exporter.finished_spans.length
+    ensure
+      original_config_file ? ENV['SW_APM_CONFIG_RUBY'] = original_config_file : ENV.delete('SW_APM_CONFIG_RUBY')
+      original&.each { |k, v| SolarWindsAPM::Config[k] = v }
+      FileUtils.rm_rf(dir) if dir
+    end
+
     it 'respects enabled matching transaction setting' do
       sampler = TestSampler.new(
         {
-          local_settings: local_settings(trigger_trace: false, tracing_mode: false, transaction_settings: [
+          local_settings: local_settings(trigger_trace: false, tracing_mode: :disabled, transaction_settings: [
                                            { tracing: true, matcher: -> { true } }
                                          ]),
           settings: settings(enabled: false)
@@ -294,7 +330,7 @@ describe 'SamplerTest' do
     end
 
     it 'respects disabled matching transaction setting' do
-      sampler = TestSampler.new({ local_settings: local_settings(trigger_trace: true, tracing_mode: true, transaction_settings: [{ tracing: false, matcher: -> { true } }]) })
+      sampler = TestSampler.new({ local_settings: local_settings(trigger_trace: true, tracing_mode: :enabled, transaction_settings: [{ tracing: false, matcher: -> { true } }]) })
 
       replace_sampler(sampler)
 
@@ -309,7 +345,7 @@ describe 'SamplerTest' do
 
     it 'respects first matching transaction setting' do
       sampler = TestSampler.new(
-        { local_settings: local_settings(trigger_trace: false, tracing_mode: false, transaction_settings: [
+        { local_settings: local_settings(trigger_trace: false, tracing_mode: :disabled, transaction_settings: [
                                            { tracing: true, matcher: -> { true } },
                                            { tracing: false, matcher: -> { true } }
                                          ]),
@@ -335,7 +371,7 @@ describe 'SamplerTest' do
     it 'matches non-http spans properly' do
       sampler = TestSampler.new(
         {
-          local_settings: local_settings(tracing_mode: false, trigger_trace: false, transaction_settings: [
+          local_settings: local_settings(tracing_mode: :disabled, trigger_trace: false, transaction_settings: [
                                            { tracing: true, matcher: ->(name) { name == 'CLIENT:test' } }
                                          ]),
           settings: settings(enabled: false)
@@ -362,7 +398,7 @@ describe 'SamplerTest' do
     it 'matches http spans properly' do
       sampler = TestSampler.new(
         {
-          local_settings: local_settings(tracing_mode: false, trigger_trace: false, transaction_settings: [
+          local_settings: local_settings(tracing_mode: :disabled, trigger_trace: false, transaction_settings: [
                                            { tracing: true, matcher: ->(name) { name == 'http://localhost/test' } }
                                          ]),
           settings: settings(enabled: false)
@@ -402,7 +438,7 @@ describe 'SamplerTest' do
     it 'matches deprecated http spans properly' do
       sampler = TestSampler.new(
         {
-          local_settings: local_settings(tracing_mode: false, trigger_trace: false, transaction_settings: [
+          local_settings: local_settings(tracing_mode: :disabled, trigger_trace: false, transaction_settings: [
                                            { tracing: true, matcher: ->(name) { name == 'http://localhost/test' } }
                                          ]),
           settings: settings(enabled: false)
@@ -565,13 +601,13 @@ describe 'SamplerTest' do
   end
 
   describe 'resolve_tracing_mode' do
-    it 'returns ALWAYS when tracing_mode is true' do
-      sampler = TestSampler.new({ local_settings: { tracing_mode: true } })
+    it 'returns ALWAYS when tracing_mode is :enabled' do
+      sampler = TestSampler.new({ local_settings: { tracing_mode: :enabled } })
       assert_equal SolarWindsAPM::TracingMode::ALWAYS, sampler.instance_variable_get(:@tracing_mode)
     end
 
-    it 'returns NEVER when tracing_mode is false' do
-      sampler = TestSampler.new({ local_settings: { tracing_mode: false } })
+    it 'returns NEVER when tracing_mode is :disabled' do
+      sampler = TestSampler.new({ local_settings: { tracing_mode: :disabled } })
       assert_equal SolarWindsAPM::TracingMode::NEVER, sampler.instance_variable_get(:@tracing_mode)
     end
 
@@ -588,7 +624,7 @@ describe 'SamplerTest' do
 
   describe 'local_settings with transaction_settings' do
     it 'uses default settings when no transaction_settings configured' do
-      sampler = TestSampler.new({ local_settings: { tracing_mode: true } })
+      sampler = TestSampler.new({ local_settings: { tracing_mode: :enabled } })
       params = make_sample_params
       settings = sampler.local_settings(params)
       assert_equal SolarWindsAPM::TracingMode::ALWAYS, settings[:tracing_mode]
@@ -602,7 +638,7 @@ describe 'SamplerTest' do
 
       sampler = TestSampler.new({
                                   local_settings: {
-                                    tracing_mode: true,
+                                    tracing_mode: :enabled,
                                     transaction_settings: SolarWindsAPM::Config[:transaction_settings]
                                   }
                                 })

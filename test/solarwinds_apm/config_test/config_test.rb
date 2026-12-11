@@ -214,5 +214,19 @@ describe 'Config Test' do
       result = SolarWindsAPM::Config.print_config
       assert_nil result
     end
+
+    it 'does not log the service key' do
+      original = SolarWindsAPM::Config[:service_key]
+      SolarWindsAPM::Config[:service_key] = 'secret-api-token:my-service'
+      messages = []
+      SolarWindsAPM.logger.stub(:debug, ->(message = nil, &block) { messages << (block ? block.call : message) }) do
+        SolarWindsAPM::Config.print_config
+      end
+
+      refute(messages.any? { |m| m.include?('secret-api-token') })
+      assert_includes messages, '[SolarWindsAPM::Config/print_config] Config Key/Value: service_key, [REDACTED]'
+    ensure
+      SolarWindsAPM::Config[:service_key] = original
+    end
   end
 end
