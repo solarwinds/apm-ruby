@@ -41,33 +41,20 @@ module SolarWindsAPM
     # no other location is probed (fail closed). The file is checked with SolarWindsAPM::PosixPermissionCheck.checked_realpath,
     # and its validated real path is what gets loaded.
     #
-    # The Rails initializer config/initializers/solarwinds_apm.rb is never loaded here: Rails loads it, and
-    # SolarWindsAPM::Railtie defers the OpenTelemetry initialization until all config/initializers have been loaded.
-    #
     def self.load_config_file
       env_path = ENV.fetch('SW_APM_CONFIG_RUBY', '').strip
       if env_path.empty?
         SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Set SW_APM_CONFIG_RUBY to its absolute path to load it. Legacy file #{LEGACY_CONFIG_FILE} is no longer loaded." } if File.file?(File.join(Dir.pwd, LEGACY_CONFIG_FILE))
+      elsif !File.absolute_path?(env_path)
+        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] SW_APM_CONFIG_RUBY must be the absolute path of the configuration file (current setting is #{env_path}). No configuration file will be loaded." }
+      elsif !File.file?(env_path)
+        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Could not find the configuration file set by the SW_APM_CONFIG_RUBY environment variable: #{env_path}. No configuration file will be loaded." }
       else
-        config_file = config_file_from_env(env_path)
+        config_file = SolarWindsAPM::PosixPermissionCheck.checked_realpath(env_path)
         load(config_file) if config_file
       end
 
       set_log_level # sets SolarWindsAPM::Config[:debug_level], SolarWindsAPM.logger.level
-    end
-
-    def self.config_file_from_env(env_path)
-      unless File.absolute_path?(env_path)
-        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] SW_APM_CONFIG_RUBY must be the absolute path of the configuration file (current setting is #{env_path}). No configuration file will be loaded." }
-        return
-      end
-
-      unless File.file?(env_path)
-        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Could not find the configuration file set by the SW_APM_CONFIG_RUBY environment variable: #{env_path}. No configuration file will be loaded." }
-        return
-      end
-
-      SolarWindsAPM::PosixPermissionCheck.checked_realpath(env_path)
     end
 
     def self.set_log_level

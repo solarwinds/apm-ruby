@@ -114,7 +114,6 @@ module SolarWindsAPM
       )
 
       @@agent_enabled = true
-
       nil
     end
 
@@ -124,30 +123,6 @@ module SolarWindsAPM
 
     def self.agent_enabled
       @@agent_enabled
-    end
-
-    ##
-    # Runs #initialize, then logs the startup banner on success,
-    # or logs a warning and loads the noop API on failure.
-    # Shared by the plain-Ruby auto-configure path and the Rails Railtie.
-    #
-    def self.initialize_and_log_status
-      initialize
-
-      if @@agent_enabled
-        SolarWindsAPM.logger.info '==================================================================='
-        SolarWindsAPM.logger.info "Ruby #{RUBY_VERSION} on platform #{RUBY_PLATFORM}."
-        SolarWindsAPM.logger.info "Current solarwinds_apm version: #{SolarWindsAPM::Version::STRING}."
-        SolarWindsAPM.logger.info "OpenTelemetry version: #{::OpenTelemetry::SDK::VERSION}."
-        SolarWindsAPM.logger.info "OpenTelemetry instrumentation version: #{::OpenTelemetry::Instrumentation::All::VERSION}."
-        SolarWindsAPM.logger.info '==================================================================='
-      else
-        SolarWindsAPM.logger.warn '=============================================================='
-        SolarWindsAPM.logger.warn 'SolarWindsAPM not loaded. SolarWinds APM disabled'
-        SolarWindsAPM.logger.warn 'Please check previous log messages.'
-        SolarWindsAPM.logger.warn '=============================================================='
-        require_relative 'noop'
-      end
     end
 
     ##
