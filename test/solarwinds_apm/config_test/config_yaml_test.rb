@@ -11,23 +11,11 @@ require './lib/solarwinds_apm/config'
 describe 'Config YAML Test' do
   let(:sampler_yaml) do
     <<~YAML
-      file_format: "1.0-rc.2"
-      disabled: ${OTEL_SDK_DISABLED:-false}
-      resource:
-        attributes_list: ${OTEL_RESOURCE_ATTRIBUTES}
-        detection/development:
-          detectors:
-            - composer:
-            - swo_k8s:
-                namespace: "k8s-namespace"
       tracer_provider:
         sampler:
           swo_http:
             service_key: "token:my-service"
             collector: "apm.collector.eu-01.cloud.solarwinds.com"
-            proxy:
-              - host: <host>
-              - port: <port>
             tracing_enabled: false
             trigger_tracing_enabled: false
             transaction_settings:
@@ -40,7 +28,8 @@ describe 'Config YAML Test' do
   end
 
   before do
-    @env_keys = %w[SW_APM_CONFIG_RUBY SW_APM_COLLECTOR SW_APM_TRIGGER_TRACING_MODE SW_APM_DEBUG_LEVEL SW_APM_TAG_SQL]
+    @env_keys = %w[SW_APM_CONFIG_RUBY SW_APM_COLLECTOR SW_APM_TRIGGER_TRACING_MODE SW_APM_DEBUG_LEVEL SW_APM_TAG_SQL
+                   SW_APM_SERVICE_KEY TEST_TRACING_ENABLED]
     @original_env = ENV.to_h.slice(*@env_keys)
     @env_keys.each { |k| ENV.delete(k) }
     @config_keys = %i[service_key tracing_mode trigger_tracing_mode transaction_settings debug_level tag_sql log_traceId]
@@ -106,18 +95,12 @@ describe 'Config YAML Test' do
     assert_nil ENV.fetch('SW_APM_COLLECTOR', nil)
   end
 
-  it 'maps the logging level and ignores the other logging settings' do
+  it 'maps the logging level' do
     assert_empty load_content('config.yaml', <<~YAML)
       distribution:
         solarwinds:
           logging:
             level: warn
-            stdout: true
-            stderr: true
-            file:
-              location: /var/log/solarwinds-apm/agent.log
-              max_size: 10
-              max_backup: 5
     YAML
 
     assert_equal 2, SolarWindsAPM::Config[:debug_level]
@@ -141,23 +124,52 @@ describe 'Config YAML Test' do
     assert_includes warnings.first, 'current setting is loud'
   end
 
-  it 'maps sql_tag and log_traceId and ignores the other instrumentation settings' do
+  it 'maps sql_tag and log_traceId' do
     assert_empty load_content('config.yaml', <<~YAML)
       instrumentation/development:
         ruby:
           swo_db:
             sql_tag: true
-            sql_tag_prepared: true
-            sql_tag_databases:
-              - postgresql
-              - mysql
-            sql_query_max_length: 4096
           swo_logger:
             log_traceId: true
     YAML
 
     assert_equal true, SolarWindsAPM::Config[:tag_sql]
     assert_equal :traced, SolarWindsAPM::Config[:log_traceId]
+  end
+
+  it 'ignores the settings that apm-ruby does not use' do
+    ENV['SW_APM_SERVICE_KEY'] = 'token:from-env'
+
+    assert_empty load_content('config.yaml', <<~YAML)
+      file_format: "1.0-rc.2"
+      disabled: ${OTEL_SDK_DISABLED:-true}
+      resource:
+        attributes_list: ${OTEL_RESOURCE_ATTRIBUTES}
+      tracer_provider:
+        sampler:
+          swo_http:
+            service_key: ${SW_APM_SERVICE_KEY}
+            proxy:
+              - host: <host>
+      distribution:
+        solarwinds:
+          logging:
+            level: warn
+            stdout: true
+      instrumentation/development:
+        ruby:
+          swo_db:
+            sql_tag: true
+            sql_tag_prepared: true
+    YAML
+
+    assert_equal 'token:from-env', SolarWindsAPM::Config[:service_key]
+    assert_equal 2, SolarWindsAPM::Config[:debug_level]
+    assert_equal true, SolarWindsAPM::Config[:tag_sql]
+    assert_nil SolarWindsAPM::Config[:disabled]
+    assert_nil SolarWindsAPM::Config[:resource]
+    assert_nil SolarWindsAPM::Config[:proxy]
   end
 
   it 'maps the log_traceId values' do
@@ -192,12 +204,62 @@ describe 'Config YAML Test' do
     assert_equal false, SolarWindsAPM::Config[:tag_sql]
   end
 
-  it 'warns and does not execute a Ruby file' do
-    warnings = load_content('config.rb', "SolarWindsAPM::Config[:config_file_marker] = 'ruby'\n")
+  it 'expands environment variable references' do
+    ENV['SW_APM_SERVICE_KEY'] = 'token:from-env'
+    ENV['TEST_TRACING_ENABLED'] = 'false'
 
-    assert_nil SolarWindsAPM::Config[:config_file_marker]
+    assert_empty load_content('config.yml', <<~YAML)
+      tracer_provider:
+        sampler:
+          swo_http:
+            service_key: ${SW_APM_SERVICE_KEY}
+            collector: ${UNDEFINED_COLLECTOR:-apm.collector.na-01.cloud.solarwinds.com}
+            tracing_enabled: ${env:TEST_TRACING_ENABLED}
+            trigger_tracing_enabled: ${UNDEFINED_TRIGGER_TRACING:-false}
+    YAML
+
+    assert_equal 'token:from-env', SolarWindsAPM::Config[:service_key]
+    assert_equal :disabled, SolarWindsAPM::Config[:tracing_mode]
+    assert_equal :disabled, SolarWindsAPM::Config[:trigger_tracing_mode]
+    assert_equal 'apm.collector.na-01.cloud.solarwinds.com', ENV.fetch('SW_APM_COLLECTOR', nil)
+  end
+
+  it 'applies no setting when an environment variable reference is invalid' do
+    SolarWindsAPM::Config[:service_key] = nil
+
+    warnings = load_content('config.yaml', "#{sampler_yaml}distribution:\n  solarwinds:\n    logging:\n      level: ${LEVEL:?error}\n")
+
+    assert_nil SolarWindsAPM::Config[:service_key]
     assert_equal 1, warnings.size
-    assert_includes warnings.first, 'The file must be in YAML or JSON format'
+    assert_includes warnings.first, 'Invalid environment variable reference ${LEVEL:?error}'
+  end
+
+  it 'accepts the YAML file extensions case-insensitively' do
+    assert_empty load_content('config.YAML', sampler_yaml)
+    assert_equal 'token:my-service', SolarWindsAPM::Config[:service_key]
+  end
+
+  %w[config.rb config.json config].each do |filename|
+    it "warns and does not load #{filename}" do
+      SolarWindsAPM::Config[:service_key] = nil
+
+      warnings = load_content(filename, "SolarWindsAPM::Config[:config_file_marker] = 'ruby'\n#{sampler_yaml}")
+
+      assert_nil SolarWindsAPM::Config[:config_file_marker]
+      assert_nil SolarWindsAPM::Config[:service_key]
+      assert_equal 1, warnings.size
+      assert_includes warnings.first, 'must be a YAML file with the .yaml or .yml extension'
+    end
+  end
+
+  it 'warns when no supported settings are found' do
+    SolarWindsAPM::Config[:service_key] = nil
+
+    warnings = load_content('config.yaml', "tracer_provider: {}\n")
+
+    assert_nil SolarWindsAPM::Config[:service_key]
+    assert_equal 1, warnings.size
+    assert_includes warnings.first, 'No supported settings found'
   end
 
   it 'warns about invalid YAML' do

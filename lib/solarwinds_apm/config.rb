@@ -6,10 +6,9 @@
 #
 # Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
 
-require 'json'
 require 'set'
-require 'yaml'
 require_relative 'support/posix_permission_check'
+require_relative 'support/yaml_env_substitution'
 
 module SolarWindsAPM
   ##
@@ -37,6 +36,8 @@ module SolarWindsAPM
                   %w[instrumentation/development ruby swo_db sql_tag],
                   %w[instrumentation/development ruby swo_logger log_traceId]].freeze
 
+    YAML_FILE_EXTENSIONS = %w[.yaml .yml].freeze
+
     @@config = {}
 
     RAILS_CONFIG_FILE = 'config/initializers/solarwinds_apm.rb'
@@ -50,7 +51,7 @@ module SolarWindsAPM
     #   e.g. ENV['SW_APM_SERVICE_KEY'] || SolarWindsAPM::Config[:service_key]
     #
     # Selection:
-    # 1 - If ENV['SW_APM_CONFIG_RUBY'] is set, it must be the absolute path of a YAML or JSON config file.
+    # 1 - If ENV['SW_APM_CONFIG_RUBY'] is set, it must be the absolute path of a YAML (.yaml or .yml) config file.
     #     If it is relative or can't be found, no other location is probed (fail closed).
     # 2 - Otherwise, only for Rails applications, the prescribed Rails initializer (Ruby code)
     #     <Rails root>/config/initializers/solarwinds_apm.rb (also loaded later by Rails itself).
@@ -89,16 +90,20 @@ module SolarWindsAPM
     ##
     # load_yaml_config
     #
-    # Reads a YAML config file (a .json file is converted to YAML first) and applies the settings of YAML_NODES.
+    # Reads a YAML config file, expands its environment variable references (e.g. ${SW_APM_SERVICE_KEY})
+    # and applies the settings of YAML_NODES.
     #
     def self.load_yaml_config(config_file)
-      content = File.read(config_file, encoding: 'UTF-8')
-      content = JSON.parse(content).to_yaml if File.extname(config_file).casecmp?('.json')
-      data    = YAML.safe_load(content, aliases: true)
-      nodes   = data.is_a?(Hash) ? YAML_NODES.map { |path| data.dig(*path) } : []
+      unless YAML_FILE_EXTENSIONS.include?(File.extname(config_file).downcase)
+        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] The configuration file must be a YAML file with the #{YAML_FILE_EXTENSIONS.join(' or ')} extension: #{config_file}. No configuration is applied." }
+        return
+      end
+
+      data  = SolarWindsAPM::YamlEnvSubstitution.safe_load(File.read(config_file, encoding: 'UTF-8'))
+      nodes = data.is_a?(Hash) ? YAML_NODES.map { |path| data.dig(*path) } : []
 
       if nodes.compact.empty?
-        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] No supported settings found in #{config_file}. The file must be in YAML or JSON format. No configuration is applied." }
+        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] No supported settings found in #{config_file}. No configuration is applied." }
         return
       end
 
@@ -108,9 +113,9 @@ module SolarWindsAPM
       self[:tag_sql]     = sql_tag unless sql_tag.nil?
       self[:log_traceId] = { true => :traced, false => :never }.fetch(log_trace_id) { log_trace_id.to_s.to_sym } unless log_trace_id.nil?
     rescue StandardError => e
-      # JSON parser messages quote the file content, which may contain the service key
-      reason = e.is_a?(Psych::Exception) ? e.message : e.class
-      SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Failed to load #{config_file} as YAML or JSON: #{reason}. No configuration is applied." }
+      # Only log messages known not to quote the file content, which may contain the service key
+      reason = e.is_a?(Psych::Exception) || e.is_a?(SolarWindsAPM::YamlEnvSubstitution::InvalidReferenceError) ? e.message : e.class
+      SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Failed to load #{config_file} as YAML: #{reason}. No configuration is applied." }
     end
 
     ##

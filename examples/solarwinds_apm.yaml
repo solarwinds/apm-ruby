@@ -1,0 +1,61 @@
+# SolarWinds APM Ruby (solarwinds_apm gem) sample configuration file
+#
+# To use it, copy this file, edit it, and set SW_APM_CONFIG_RUBY to the absolute path of the copy:
+#
+#   export SW_APM_CONFIG_RUBY=/etc/solarwinds_apm/config.yaml
+#
+# - The file must have the .yaml or .yml extension, and must not be world-writable.
+# - APM Ruby only uses the settings in this file. Any other setting, including other OpenTelemetry declarative
+#   configuration settings such as `disabled` or `resource`, is ignored.
+# - Environment variables, e.g. SW_APM_SERVICE_KEY or SW_APM_COLLECTOR, take precedence over this file.
+# - Values can reference environment variables: ${NAME}, ${env:NAME}, or ${NAME:-default} (default is used when NAME
+#   is not set or empty). Use $$ for a literal $. Write references in block style, as in this file.
+#
+# Except for service_key, the values below are the defaults.
+# See https://github.com/solarwinds/apm-ruby/blob/main/CONFIGURATION.md#yaml-configuration-file for details.
+
+tracer_provider:
+  sampler:
+    swo_http:
+      # Required. API token and service name, in the form <api-token>:<service-name>.
+      # Overridden by SW_APM_SERVICE_KEY. Can reference another environment variable, e.g. ${MY_APP_SERVICE_KEY}.
+      service_key: "<api-token>:<service-name>"
+
+      # Collector host, optionally with a port. Overridden by SW_APM_COLLECTOR.
+      collector: "apm.collector.na-01.cloud.solarwinds.com:443"
+
+      # true: traces are sampled and metrics are reported. false: no traces or metrics are reported.
+      tracing_enabled: true
+
+      # Trigger tracing with the X-Trace-Options HTTP header. Overridden by SW_APM_TRIGGER_TRACING_MODE.
+      # Setting false may impact DEM visibility into the service.
+      trigger_tracing_enabled: true
+
+      # Exceptions to tracing_enabled for matching transactions (none by default).
+      # regex:   pattern enclosed in slashes, matched against the request path, then against <SPAN KIND>:<span name>,
+      #          e.g. CONSUMER:MyJob process. Use inline options for flags, e.g. /(?i)pattern/ to ignore case.
+      # tracing: enabled or disabled (default).
+      #
+      # transaction_settings:
+      #   - regex: '/(?i)\.(css|js|png|jpg|gif|ico|woff2?)$/'
+      #     tracing: disabled
+      #   - regex: '/\/health|\/status|\/ping/'
+      #     tracing: disabled
+      #   - regex: '/CONSUMER:.*process/'
+      #     tracing: disabled
+
+distribution:
+  solarwinds:
+    logging:
+      # APM Ruby log level: fatal, error, warn, info, or debug. Overridden by SW_APM_DEBUG_LEVEL.
+      level: info
+
+instrumentation/development:
+  ruby:
+    swo_db:
+      # Append the trace context (traceparent) to SQL queries as a comment. Overridden by SW_APM_TAG_SQL.
+      sql_tag: false
+    swo_logger:
+      # Include the trace context in application logs: never, sampled, traced, or always.
+      # true is the same as traced, false is the same as never.
+      log_traceId: never

@@ -30,7 +30,7 @@ Configuration can be set in multiple ways with the following precedence order (h
 
 1. **Environment Variables** - Highest priority
 2. **Programmatic Configuration** - Set in Ruby code
-3. **Configuration Files** - YAML or JSON file, or Rails initializer
+3. **Configuration Files** - YAML file, or Rails initializer
 4. **Default Values** - Built-in defaults
 
 ## Environment Variables
@@ -187,7 +187,7 @@ end
 
 There are two kinds of configuration files:
 
-- The file set by `SW_APM_CONFIG_RUBY` is a YAML or JSON file, see [YAML Configuration File](#yaml-configuration-file).
+- The file set by `SW_APM_CONFIG_RUBY` is a YAML file with the `.yaml` or `.yml` extension, see [YAML Configuration File](#yaml-configuration-file).
 - The Rails initializer is Ruby code that sets key/values in the hash exposed by `SolarWindsAPM::Config`. The bundled [Rails generator template file](https://github.com/solarwinds/apm-ruby/blob/main/lib/rails/generators/solarwinds_apm/templates/solarwinds_apm_initializer.rb) serves as an example of the supported values, see also the [Configuration Reference](#configuration-reference) section.
 
 ### How to install the file
@@ -200,10 +200,10 @@ For Rails applications, use the built-in generator to create a configuration fil
 bundle exec rails generate solarwinds_apm:install
 ```
 
-This creates `config/initializers/solarwinds_apm.rb` with documented configuration options. To use a YAML or JSON file instead, set `SW_APM_CONFIG_RUBY` to its absolute path (see [Config File Selection](#config-file-selection)).
+This creates `config/initializers/solarwinds_apm.rb` with documented configuration options. To use a YAML file instead, set `SW_APM_CONFIG_RUBY` to its absolute path (see [Config File Selection](#config-file-selection)).
 
 > [!WARNING]
-> Rails always runs `config/initializers/solarwinds_apm.rb` during boot, after the YAML or JSON file is loaded, and the values it sets replace the ones from that file. Remove the initializer when you use a YAML or JSON file.
+> Rails always runs `config/initializers/solarwinds_apm.rb` during boot, after the YAML file is loaded, and the values it sets replace the ones from that file. Remove the initializer when you use a YAML file.
 
 #### Non-Rails Applications
 
@@ -226,7 +226,7 @@ export SW_APM_CONFIG_RUBY=/etc/solarwinds_apm/config.yaml
 
 ### YAML Configuration File
 
-Only the settings below are used, everything else in the file is ignored:
+The file can be an [OpenTelemetry declarative configuration](https://github.com/open-telemetry/opentelemetry-configuration) file, but APM Ruby only uses the settings below. Each maps to a `SolarWindsAPM::Config` key or an environment variable that APM Ruby already supports. Everything else in the file is ignored, including other OpenTelemetry settings such as `disabled`, `resource`, `propagator`, exporters, or `proxy`:
 
 ```yaml
 tracer_provider:
@@ -251,7 +251,7 @@ instrumentation/development:
       log_traceId: true
 ```
 
-Each setting corresponds to a key or environment variable in the [Configuration Reference](#configuration-reference).
+Each setting corresponds to a key or environment variable in the [Configuration Reference](#configuration-reference). The sample file [examples/solarwinds_apm.yaml](examples/solarwinds_apm.yaml) contains every setting with its default value and a description.
 
 Settings under `tracer_provider.sampler.swo_http`:
 
@@ -271,12 +271,43 @@ Other settings:
 | `instrumentation/development.ruby.swo_db.sql_tag` | `:tag_sql` | `true` or `false` |
 | `instrumentation/development.ruby.swo_logger.log_traceId` | `:log_traceId` | `true` (same as `traced`), `false` (same as `never`), `never`, `sampled`, `traced` or `always` |
 
-A file with the `.json` extension is read as JSON and uses the same structure.
+#### Environment Variable Substitution
 
-> [!NOTE]
-> Environment variable references such as `${MY_SERVICE_KEY}` are not expanded.
+Values in the YAML file can reference environment variables, following the [OpenTelemetry configuration data model](https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/configuration/data-model.md#environment-variable-substitution):
+
+```yaml
+tracer_provider:
+  sampler:
+    swo_http:
+      service_key: ${SW_APM_SERVICE_KEY}
+      collector: ${env:COLLECTOR_HOST:-apm.collector.na-01.cloud.solarwinds.com}
+      tracing_enabled: ${TRACING_ENABLED:-true}
+distribution:
+  solarwinds:
+    logging:
+      level: ${LOG_LEVEL:-info}
+```
+
+> [!TIP]
+> Write references in block style, as in the example above. In flow style (`{ ... }` or `[ ... ]`), the `}` of an unquoted reference ends the collection and the file fails to load. Quote the reference instead, e.g. `{ level: "${LOG_LEVEL:-info}" }`, keeping in mind that quoted values are strings.
+
+References are expanded in the whole file, but only the [supported settings](#yaml-configuration-file) are used. For example, `disabled: ${OTEL_SDK_DISABLED:-false}` is expanded but has no effect, use `SW_APM_ENABLED` to disable APM Ruby.
+
+| Reference | Result |
+| --------- | ------ |
+| `${NAME}` or `${env:NAME}` | Value of the environment variable `NAME`, or an empty value (`null`) if it is not set |
+| `${NAME:-default}` | `default` when `NAME` is not set or empty |
+| `$$` | A literal `$`, e.g. `$${NAME}` results in `${NAME}` |
+
+- Only values are expanded, mapping keys are not.
+- The type of an unquoted value is determined after the expansion, e.g. `${TRACING_ENABLED:-true}` is the boolean `true`. Quote the reference to keep it a string, e.g. `"${PORT}"`.
+- A setting that expands to an empty value, e.g. `${NAME}` when `NAME` is not set, is not applied, and the setting keeps its default or current value.
+- The value of an environment variable is used as-is: it is never parsed as YAML structure, and references inside it are not expanded.
+- An invalid reference, e.g. `${NAME:?error}`, is an error: a warning is logged and no configuration from the file is applied.
+- Environment variables read by APM Ruby, such as `SW_APM_SERVICE_KEY` or `SW_APM_COLLECTOR`, still take precedence over the file, whether or not the file references them.
+
 > [!IMPORTANT]
-> `SW_APM_CONFIG_RUBY` no longer accepts a Ruby file. If it is set to one, a warning is logged and no configuration is applied.
+> `SW_APM_CONFIG_RUBY` only accepts a YAML file with the `.yaml` or `.yml` extension. If it is set to any other file, such as a Ruby or JSON file, a warning is logged and no configuration is applied.
 
 ### Config File Selection
 
@@ -447,7 +478,7 @@ The config file keys below are used in Ruby code, such as the Rails initializer.
 | -------------------- | --------------- | ----------- | ------- |
 | `SW_APM_AUTO_CONFIGURE` | N/A  | By default the library is configured to work out-of-the-box with all automatic instrumentation libraries enabled. Set this to `false` to custom initialize the library with configuration options for instrumentation, see [Programmatic Configuration](#programmatic-configuration) for details. | `true` |
 | `SW_APM_COLLECTOR` | N/A | Override the default collector endpoint to which the library connects and exports data. It should be defined using the format host:port. | `apm.collector.na-01.cloud.solarwinds.com:443` |
-| `SW_APM_CONFIG_RUBY` | N/A | Absolute path of the [YAML or JSON configuration file](#yaml-configuration-file). Required to load a configuration file in non-Rails applications. Relative paths and directories are rejected. When set, the Rails initializer location is not searched. | None |
+| `SW_APM_CONFIG_RUBY` | N/A | Absolute path of the [YAML configuration file](#yaml-configuration-file) (`.yaml` or `.yml`). Required to load a configuration file in non-Rails applications. Relative paths and directories are rejected. When set, the Rails initializer location is not searched. | None |
 | `SW_APM_DEBUG_LEVEL` | `:debug_level` | Set the library's logging level, valid values are -1 through 6 (least to most verbose). <br> Setting -1 disables logging from the library. | 3 |
 | `SW_APM_ENABLED` | N/A | Enable/disable the library, setting `false` is an alternative to uninstalling `solarwinds_apm` since it will prevent the library from loading. | `true` |
 | `SW_APM_SERVICE_KEY` | `:service_key` | API token and service name in the form of `token:service_name`, **required**. | None |
