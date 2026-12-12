@@ -7,15 +7,7 @@ require 'opentelemetry-metrics-sdk'
 require 'opentelemetry-exporter-otlp-metrics'
 require 'opentelemetry-test-helpers'
 require './lib/solarwinds_apm/sampling'
-require 'simplecov'
-require 'simplecov-cobertura'
-SimpleCov.start do
-  formatter SimpleCov::Formatter::MultiFormatter.new([
-                                                       SimpleCov::Formatter::HTMLFormatter,
-                                                       SimpleCov::Formatter::CoberturaFormatter
-                                                     ])
-end
-SimpleCov.command_name ENV.fetch('SIMPLECOV_COMMAND_NAME', 'minitest')
+require_relative 'simplecov_helper'
 
 ENV['OTEL_METRICS_EXPORTER'] = 'none'
 

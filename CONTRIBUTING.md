@@ -112,6 +112,25 @@ bundle exec ruby -I test test/opentelemetry/solarwinds_propagator_test.rb -n /tr
 APM_RUBY_TEST_KEY=your_service_key test/run_tests.sh
 ```
 
+By default, only a progress bar, the results and the output of failed test files are printed. Add `--verbose` to print all log messages and the output of every test file:
+
+```bash
+APM_RUBY_TEST_KEY=your_service_key test/run_tests.sh --verbose
+```
+
+In GitHub Actions, re-run a job with **Enable debug logging** to get the verbose output.
+
+> [!NOTE]
+> `test/support/resource_detector_test.rb` creates files under `/var/run` and `/opt`, so it fails without write access to these directories. Run it in a [container](#full-regression-testing) instead.
+
+**Coverage:**
+
+Running tests writes a coverage report to `coverage/index.html`. The host and the containers share the `coverage/` directory, so don't run tests in both at the same time. If SimpleCov warns that it dropped source files, delete the saved results:
+
+```bash
+rm coverage/.resultset.json
+```
+
 #### Code Quality
 
 Run RuboCop for code style enforcement:
@@ -153,7 +172,7 @@ bundle exec rake 'docker:tests[,,,APM_RUBY_TEST_KEY=your_service_key]'
 bundle exec rake 'docker:tests[3.2-alpine,,linux/amd64,APM_RUBY_TEST_KEY=your_service_key]'
 ```
 
-Test logs are written to the `log/` directory.
+Like `test/run_tests.sh`, this only prints the results and the output of failed test files.
 
 ## Additional Resources
 
