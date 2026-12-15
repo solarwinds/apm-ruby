@@ -84,6 +84,11 @@ module SolarWindsAPM
         return
       end
 
+      unless YAML_FILE_EXTENSIONS.include?(File.extname(env_path).downcase)
+        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] The configuration file must be a YAML file with the #{YAML_FILE_EXTENSIONS.join(' or ')} extension: #{env_path}. No configuration is applied." }
+        return
+      end
+
       SolarWindsAPM::PosixPermissionCheck.checked_realpath(env_path)
     end
 
@@ -94,11 +99,6 @@ module SolarWindsAPM
     # and applies the settings of YAML_NODES.
     #
     def self.load_yaml_config(config_file)
-      unless YAML_FILE_EXTENSIONS.include?(File.extname(config_file).downcase)
-        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] The configuration file must be a YAML file with the #{YAML_FILE_EXTENSIONS.join(' or ')} extension: #{config_file}. No configuration is applied." }
-        return
-      end
-
       data  = SolarWindsAPM::YamlEnvSubstitution.safe_load(File.read(config_file, encoding: 'UTF-8'))
       nodes = data.is_a?(Hash) ? YAML_NODES.map { |path| data.dig(*path) } : []
 
