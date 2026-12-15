@@ -33,8 +33,6 @@ Configuration can be set in multiple ways with the following precedence order (h
 3. **Configuration File** - The file set by `SW_APM_CONFIG_RUBY`
 4. **Default Values** - Built-in defaults, applied only when a setting isn't set by any of the above
 
-See [Config File Selection](#config-file-selection) for how the `SW_APM_CONFIG_RUBY` file is loaded.
-
 ## Environment Variables
 
 Environment variables are the most flexible way to configure the SolarWinds APM gem, especially in containerized or cloud environments. All SolarWinds APM-specific settings are prefixed with `SW_APM_`. Standard [OpenTelemetry environment variables](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/) are also supported where applicable.
