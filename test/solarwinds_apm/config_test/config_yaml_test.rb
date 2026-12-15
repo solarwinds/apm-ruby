@@ -231,7 +231,8 @@ describe 'Config YAML Test' do
 
     assert_nil SolarWindsAPM::Config[:service_key]
     assert_equal 1, warnings.size
-    assert_includes warnings.first, 'Invalid environment variable reference ${LEVEL:?error}'
+    assert_equal "[SolarWindsAPM::Config/load_yaml_config] Failed to load #{File.join(@tmpdir, 'config.yaml')} as YAML: " \
+                 'SolarWindsAPM::YamlEnvSubstitution::InvalidReferenceError. No configuration is applied.', warnings.first
   end
 
   it 'accepts the YAML file extensions case-insensitively' do

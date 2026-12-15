@@ -114,7 +114,7 @@ module SolarWindsAPM
       self[:log_traceId] = { true => :traced, false => :never }.fetch(log_trace_id) { log_trace_id.to_s.to_sym } unless log_trace_id.nil?
     rescue StandardError => e
       # Only log messages known not to quote the file content, which may contain the service key
-      reason = e.is_a?(Psych::Exception) || e.is_a?(SolarWindsAPM::YamlEnvSubstitution::InvalidReferenceError) ? e.message : e.class
+      reason = e.class
       SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Failed to load #{config_file} as YAML: #{reason}. No configuration is applied." }
     end
 
