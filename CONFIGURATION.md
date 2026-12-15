@@ -206,13 +206,6 @@ export SW_APM_CONFIG_RUBY=/etc/solarwinds_apm/config.rb
 > [!IMPORTANT]
 > Starting with version 8.0.0, the configuration file is no longer auto-discovered, and support for any programmatic setting in a Rails initializer (including the one created by `rails generate solarwinds_apm:install`) has been removed. Use environment variables or `SW_APM_CONFIG_RUBY` instead.
 
-### Config File Selection
-
-APM Ruby only loads the file set by `SW_APM_CONFIG_RUBY`, once, when the gem is required. It must be an absolute path to a file. A relative path, a directory, or a missing file means no configuration file is loaded. The current working directory and the Rails `config/initializers` directory are never searched.
-
-> [!NOTE]
-> Starting with version 8.0.0, the configuration file is no longer auto-discovered; a warning is logged for the deprecated behavior where `solarwinds_apm_config.rb` was loaded from the current working directory.
-
 ### Config File Security
 
 Config files are executed as Ruby code with the application's privileges. On POSIX systems (Linux, macOS), APM Ruby resolves symlinks in the path set by `SW_APM_CONFIG_RUBY`, then refuses to load the file, and logs a warning naming the reason, if:
