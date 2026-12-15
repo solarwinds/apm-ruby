@@ -40,31 +40,24 @@ module SolarWindsAPM
 
     @@config = {}
 
-    RAILS_CONFIG_FILE = 'config/initializers/solarwinds_apm.rb'
     LEGACY_CONFIG_FILE = 'solarwinds_apm_config.rb'
 
     ##
     # load_config_file
     #
-    # Selects and loads at most one config file.
+    # Loads the YAML config file set by ENV['SW_APM_CONFIG_RUBY'], if any.
     # Config will be used in OboeInitOptions but ENV variable has higher priority
     #   e.g. ENV['SW_APM_SERVICE_KEY'] || SolarWindsAPM::Config[:service_key]
     #
-    # Selection:
-    # 1 - If ENV['SW_APM_CONFIG_RUBY'] is set, it must be the absolute path of a YAML (.yaml or .yml) config file.
-    #     If it is relative or can't be found, no other location is probed (fail closed).
-    # 2 - Otherwise, only for Rails applications, the prescribed Rails initializer (Ruby code)
-    #     <Rails root>/config/initializers/solarwinds_apm.rb (also loaded later by Rails itself).
-    #
-    # Only the SW_APM_CONFIG_RUBY file is checked with SolarWindsAPM::PosixPermissionCheck.checked_realpath, and its
-    # validated real path is what gets loaded. The Rails initializer isn't checked, because Rails loads
-    # every file in config/initializers regardless.
+    # ENV['SW_APM_CONFIG_RUBY'] must be the absolute path of a YAML (.yaml or .yml) config file.
+    # If it is relative or can't be found, no other location is probed (fail closed).
+    # The file is checked with SolarWindsAPM::PosixPermissionCheck.checked_realpath,
+    # and its validated real path is what gets loaded.
     #
     def self.load_config_file
       env_path = ENV.fetch('SW_APM_CONFIG_RUBY', '').strip
       if env_path.empty?
-        config_file = rails_config_file
-        load(config_file) if config_file
+        warn_legacy_config_file
       else
         config_file = config_file_from_env(env_path)
         load_yaml_config(config_file) if config_file
@@ -72,6 +65,13 @@ module SolarWindsAPM
 
       set_log_level # sets SolarWindsAPM::Config[:debug_level], SolarWindsAPM.logger.level
     end
+
+    def self.warn_legacy_config_file
+      return unless File.file?(File.join(Dir.pwd, LEGACY_CONFIG_FILE))
+
+      SolarWindsAPM.logger.warn { "[#{name}/load_config_file] Set SW_APM_CONFIG_RUBY to the absolute path of a YAML file to load it. Legacy file #{LEGACY_CONFIG_FILE} is no longer loaded." }
+    end
+    private_class_method :warn_legacy_config_file
 
     def self.config_file_from_env(env_path)
       unless File.absolute_path?(env_path)
@@ -116,39 +116,6 @@ module SolarWindsAPM
       # Only log messages known not to quote the file content, which may contain the service key
       reason = e.is_a?(Psych::Exception) || e.is_a?(SolarWindsAPM::YamlEnvSubstitution::InvalidReferenceError) ? e.message : e.class
       SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Failed to load #{config_file} as YAML: #{reason}. No configuration is applied." }
-    end
-
-    ##
-    # rails_config_file
-    #
-    # Path of <Rails root>/config/initializers/solarwinds_apm.rb, or nil when Rails is not loaded,
-    # its root can't be determined, or the file doesn't exist.
-    # When the gem is required by Bundler.require, the Rails application class isn't defined yet
-    # (Rails.root is nil), so fall back to the directory of the Gemfile that Rails' config/boot.rb
-    # sets in BUNDLE_GEMFILE. Only an absolute BUNDLE_GEMFILE is used, never the current directory.
-    #
-    def self.rails_config_file
-      rails_root = ''
-      if defined?(::Rails) && ::Rails.respond_to?(:root)
-        rails_root = ::Rails.root.to_s
-        gemfile = ENV.fetch('BUNDLE_GEMFILE', '').strip
-        rails_root = File.dirname(gemfile) if rails_root.empty? && File.absolute_path?(gemfile)
-      end
-
-      if rails_root.empty?
-        legacy_file = File.join(Dir.pwd, LEGACY_CONFIG_FILE)
-        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Legacy file #{LEGACY_CONFIG_FILE} is no longer loaded. Move its settings to a YAML file and set SW_APM_CONFIG_RUBY to the absolute path of that file." } if File.file?(legacy_file)
-        return nil
-      end
-
-      config_file = File.join(rails_root, RAILS_CONFIG_FILE)
-      return config_file if File.file?(config_file)
-
-      SolarWindsAPM.logger.debug { "[#{name}/#{__method__}] Rails configuration file #{config_file} not found." }
-      nil
-    rescue StandardError => e
-      SolarWindsAPM.logger.debug { "[#{name}/#{__method__}] Failed to determine Rails root: #{e.message}" }
-      nil
     end
 
     def self.set_log_level
@@ -220,18 +187,13 @@ module SolarWindsAPM
     ##
     # initialize
     #
-    # Initializer method to set everything up with a default configuration.
-    # The defaults are read from the template configuration file.
+    # Initializer method to reset the configuration, then apply the SW_APM_CONFIG_RUBY config file.
+    # Default values are applied where each setting is read, e.g. (ENV['SW_APM_DEBUG_LEVEL'] || Config[:debug_level] || 3)
     # This will be called when require 'solarwinds_apm/config' happen
     #
     def self.initialize
+      @@config.clear
       @@config[:transaction_name] = {}
-
-      # Always load the template, it has all the keys and defaults defined,
-      # no guarantee of completeness in the user's config file
-
-      load(File.join(File.dirname(File.dirname(__FILE__)),
-                     'rails/generators/solarwinds_apm/templates/solarwinds_apm_initializer.rb'))
 
       load_config_file
 
@@ -264,16 +226,6 @@ module SolarWindsAPM
       @@config[key] = value
 
       case key
-      when :sampling_rate
-        SolarWindsAPM.logger.warn do
-          '[Deprecated] sampling_rate is not a supported setting for SolarWindsAPM::Config.'
-        end
-
-      when :sample_rate
-        SolarWindsAPM.logger.warn do
-          '[Deprecated] sample_rate is not a supported setting for SolarWindsAPM::Config.'
-        end
-
       when :transaction_settings
         compile_settings(value)
 
@@ -285,18 +237,6 @@ module SolarWindsAPM
 
       when :tag_sql
         enable_disable_config('SW_APM_TAG_SQL', key, value, false, bool: true)
-
-      when :ec2_metadata_timeout
-        SolarWindsAPM.logger.warn { ':ec2_metadata_timeout is deprecated' }
-
-      when :http_proxy
-        SolarWindsAPM.logger.warn { ':http_proxy is deprecated' }
-
-      when :hostname_alias
-        SolarWindsAPM.logger.warn { ':hostname_alias is deprecated' }
-
-      when :log_args
-        SolarWindsAPM.logger.warn { ':log_args is deprecated' }
 
       else
         @@config[key.to_sym] = value

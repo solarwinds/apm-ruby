@@ -28,10 +28,10 @@ require 'solarwinds_apm'
 
 Configuration can be set in multiple ways with the following precedence order (highest to lowest):
 
-1. **Environment Variables** - Highest priority
+1. **Environment Variables** - Highest priority, for the settings that have one (see the [Configuration Reference](#configuration-reference))
 2. **Programmatic Configuration** - Set in Ruby code
-3. **Configuration Files** - YAML file, or Rails initializer
-4. **Default Values** - Built-in defaults
+3. **Configuration File** - The YAML file set by `SW_APM_CONFIG_RUBY`
+4. **Default Values** - Built-in defaults, applied only when a setting isn't set by any of the above
 
 ## Environment Variables
 
@@ -183,31 +183,13 @@ end
 > [!NOTE]
 > Consult individual [instrumentation README files](https://github.com/open-telemetry/opentelemetry-ruby-contrib/tree/main/instrumentation) for complete configuration options.
 
-## Configuration Files
+## Configuration File
 
-There are two kinds of configuration files:
-
-- The file set by `SW_APM_CONFIG_RUBY` is a YAML file with the `.yaml` or `.yml` extension, see [YAML Configuration File](#yaml-configuration-file).
-- The Rails initializer is Ruby code that sets key/values in the hash exposed by `SolarWindsAPM::Config`. The bundled [Rails generator template file](https://github.com/solarwinds/apm-ruby/blob/main/lib/rails/generators/solarwinds_apm/templates/solarwinds_apm_initializer.rb) serves as an example of the supported values, see also the [Configuration Reference](#configuration-reference) section.
+The configuration file is a YAML file with the `.yaml` or `.yml` extension, see [YAML Configuration File](#yaml-configuration-file).
 
 ### How to install the file
 
-#### Rails Applications
-
-For Rails applications, use the built-in generator to create a configuration file:
-
-```bash
-bundle exec rails generate solarwinds_apm:install
-```
-
-This creates `config/initializers/solarwinds_apm.rb` with documented configuration options. To use a YAML file instead, set `SW_APM_CONFIG_RUBY` to its absolute path (see [Config File Selection](#config-file-selection)).
-
-> [!WARNING]
-> Rails always runs `config/initializers/solarwinds_apm.rb` during boot, after the YAML file is loaded, and the values it sets replace the ones from that file. Remove the initializer when you use a YAML file.
-
-#### Non-Rails Applications
-
-Create the configuration file anywhere (for example `/etc/solarwinds_apm/config.yaml`) and set `SW_APM_CONFIG_RUBY` to its **absolute** path:
+Create the configuration file anywhere (for example `/etc/solarwinds_apm/config.yaml`) and set `SW_APM_CONFIG_RUBY` to its **absolute** path. This applies to all applications, including Rails applications:
 
 ```yaml
 # /etc/solarwinds_apm/config.yaml
@@ -221,8 +203,8 @@ tracer_provider:
 export SW_APM_CONFIG_RUBY=/etc/solarwinds_apm/config.yaml
 ```
 
-> [!NOTE]
-> Starting with version 8.0.0, the configuration file is no longer auto-discovered; a warning is logged for the deprecated behavior where `solarwinds_apm_config.rb` was loaded from the current working directory.
+> [!IMPORTANT]
+> Starting with version 8.0.0, the configuration file is no longer auto-discovered, and the Rails initializer `config/initializers/solarwinds_apm.rb` (including the one created by `rails generate solarwinds_apm:install`) is no longer loaded. A warning is logged when `solarwinds_apm_config.rb` is found in the current working directory. Use environment variables or `SW_APM_CONFIG_RUBY` instead.
 
 ### YAML Configuration File
 
@@ -314,10 +296,7 @@ References are expanded in the whole file, but only the [supported settings](#ya
 
 ### Config File Selection
 
-At most one configuration file is loaded:
-
-1. If `SW_APM_CONFIG_RUBY` is set, only that file is used. It must be an absolute path to a file. A relative path, a directory, or a missing file means no configuration file is loaded, and APM Ruby doesn't fall back to the Rails initializer.
-2. Otherwise, for Rails applications only, APM Ruby loads `config/initializers/solarwinds_apm.rb` from the Rails application root. The root is `Rails.root` when it's available, or the directory of the absolute `BUNDLE_GEMFILE` set by the Rails `config/boot.rb`. The current working directory is never searched.
+Only the file set by `SW_APM_CONFIG_RUBY` is loaded. It must be an absolute path to a file. A relative path, a directory, or a missing file means no configuration file is loaded, and no other location is searched, including the current working directory and the Rails `config/initializers` directory.
 
 ### Config File Security
 
@@ -327,7 +306,7 @@ The config file controls where data is sent and may contain the service key. On 
 - any directory in the resolved path, up to `/`, is world-writable without the sticky bit.
 
 > [!NOTE]
-> File permissions are only checked on POSIX systems, and do not apply to the Rails initializer `config/initializers/solarwinds_apm.rb`.
+> File permissions are only checked on POSIX systems.
 
 #### Containers (Docker and Kubernetes)
 
@@ -475,13 +454,13 @@ export SW_APM_TRANSACTION_NAME=my-lambda-function
 
 ## Configuration Reference
 
-The config file keys below are used in Ruby code, such as the Rails initializer. For the corresponding YAML settings, see [YAML Configuration File](#yaml-configuration-file).
+The config file keys below are used in Ruby code, such as [Programmatic Configuration](#programmatic-configuration). For the corresponding YAML settings, see [YAML Configuration File](#yaml-configuration-file).
 
 | Environment Variable | Config File Key | Description | Default |
 | -------------------- | --------------- | ----------- | ------- |
 | `SW_APM_AUTO_CONFIGURE` | N/A  | By default the library is configured to work out-of-the-box with all automatic instrumentation libraries enabled. Set this to `false` to custom initialize the library with configuration options for instrumentation, see [Programmatic Configuration](#programmatic-configuration) for details. | `true` |
 | `SW_APM_COLLECTOR` | N/A | Override the default collector endpoint to which the library connects and exports data. It should be defined using the format host:port. | `apm.collector.na-01.cloud.solarwinds.com:443` |
-| `SW_APM_CONFIG_RUBY` | N/A | Absolute path of the [YAML configuration file](#yaml-configuration-file) (`.yaml` or `.yml`). Required to load a configuration file in non-Rails applications. Relative paths and directories are rejected. When set, the Rails initializer location is not searched. | None |
+| `SW_APM_CONFIG_RUBY` | N/A | Absolute path of the [YAML configuration file](#yaml-configuration-file) (`.yaml` or `.yml`). Relative paths and directories are rejected. | None |
 | `SW_APM_DEBUG_LEVEL` | `:debug_level` | Set the library's logging level, valid values are -1 through 6 (least to most verbose). <br> Setting -1 disables logging from the library. | 3 |
 | `SW_APM_ENABLED` | N/A | Enable/disable the library, setting `false` is an alternative to uninstalling `solarwinds_apm` since it will prevent the library from loading. | `true` |
 | `SW_APM_SERVICE_KEY` | `:service_key` | API token and service name in the form of `token:service_name`, **required**. | None |

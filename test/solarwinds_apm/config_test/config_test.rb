@@ -14,99 +14,34 @@ describe 'Config Test' do
       SolarWindsAPM::Config.initialize
     end
 
-    it 'initializes with correct default values for all configuration keys' do
-      assert_nil(SolarWindsAPM::Config[:sampling_rate])
-      assert_nil(SolarWindsAPM::Config[:sample_rate])
-      _(SolarWindsAPM::Config[:transaction_settings].class).must_equal Array
-      _(SolarWindsAPM::Config[:trigger_tracing_mode]).must_equal :enabled
-      _(SolarWindsAPM::Config[:tracing_mode]).must_equal :enabled
-      _(SolarWindsAPM::Config[:debug_level]).must_equal 3
-      _(SolarWindsAPM::Config[:log_traceId]).must_equal :never
-      _(SolarWindsAPM::Config[:tag_sql]).must_equal false
+    it 'leaves the settings unset so the code reading them applies the defaults' do
+      %i[transaction_settings trigger_tracing_mode tracing_mode debug_level log_traceId tag_sql].each do |key|
+        assert_nil(SolarWindsAPM::Config[key], "#{key} should not have a stored default")
+      end
     end
 
-    it 'check SW_APM_TRIGGER_TRACING_MODE env var overriding' do
-      ENV['SW_APM_TRIGGER_TRACING_MODE'] = 'disabled'
-      SolarWindsAPM::Config.initialize
-      _(SolarWindsAPM::Config[:trigger_tracing_mode]).must_equal :disabled
-      ENV.delete('SW_APM_TRIGGER_TRACING_MODE')
+    it 'loads no config file when SW_APM_CONFIG_RUBY is unset' do
+      original_config_ruby = ENV.delete('SW_APM_CONFIG_RUBY')
+      loaded = []
+
+      SolarWindsAPM::Config.stub(:load_yaml_config, ->(file) { loaded << file }) { SolarWindsAPM::Config.initialize }
+
+      assert_empty loaded
+      assert_nil SolarWindsAPM::Config[:tracing_mode]
+    ensure
+      ENV['SW_APM_CONFIG_RUBY'] = original_config_ruby if original_config_ruby
     end
 
-    it 'check SW_APM_TAG_SQL env var overriding' do
-      ENV['SW_APM_TAG_SQL'] = 'true'
+    it 'resets the settings changed before initialization' do
+      SolarWindsAPM::Config[:transaction_settings] = [{ regexp: '/healthcheck' }]
       SolarWindsAPM::Config.initialize
-      _(SolarWindsAPM::Config[:tag_sql]).must_equal true
-      ENV.delete('SW_APM_TAG_SQL')
+
+      assert_nil SolarWindsAPM::Config[:transaction_settings]
+      assert_nil SolarWindsAPM::Config[:disabled_regexps]
     end
   end
 
   describe '[]= key handling' do
-    it 'warns on deprecated sampling_rate' do
-      original = SolarWindsAPM::Config[:sampling_rate]
-      warned = false
-      SolarWindsAPM.logger.stub(:warn, ->(_msg = nil, &block) { warned = true if block&.call&.include?('[Deprecated] sampling_rate') }) do
-        SolarWindsAPM::Config[:sampling_rate] = 100
-      end
-      assert warned, 'Expected a deprecation warning for sampling_rate'
-    ensure
-      SolarWindsAPM::Config.class_variable_get(:@@config)[:sampling_rate] = original
-    end
-
-    it 'warns on deprecated sample_rate' do
-      original = SolarWindsAPM::Config[:sample_rate]
-      warned = false
-      SolarWindsAPM.logger.stub(:warn, ->(_msg = nil, &block) { warned = true if block&.call&.include?('[Deprecated] sample_rate') }) do
-        SolarWindsAPM::Config[:sample_rate] = 100
-      end
-      assert warned, 'Expected a deprecation warning for sample_rate'
-    ensure
-      SolarWindsAPM::Config.class_variable_get(:@@config)[:sample_rate] = original
-    end
-
-    it 'warns on deprecated ec2_metadata_timeout' do
-      original = SolarWindsAPM::Config[:ec2_metadata_timeout]
-      warned = false
-      SolarWindsAPM.logger.stub(:warn, ->(_msg = nil, &block) { warned = true if block&.call&.include?(':ec2_metadata_timeout is deprecated') }) do
-        SolarWindsAPM::Config[:ec2_metadata_timeout] = 1000
-      end
-      assert warned, 'Expected a deprecation warning for ec2_metadata_timeout'
-    ensure
-      SolarWindsAPM::Config.class_variable_get(:@@config)[:ec2_metadata_timeout] = original
-    end
-
-    it 'warns on deprecated http_proxy' do
-      original = SolarWindsAPM::Config[:http_proxy]
-      warned = false
-      SolarWindsAPM.logger.stub(:warn, ->(_msg = nil, &block) { warned = true if block&.call&.include?(':http_proxy is deprecated') }) do
-        SolarWindsAPM::Config[:http_proxy] = 'http://proxy'
-      end
-      assert warned, 'Expected a deprecation warning for http_proxy'
-    ensure
-      SolarWindsAPM::Config.class_variable_get(:@@config)[:http_proxy] = original
-    end
-
-    it 'warns on deprecated hostname_alias' do
-      original = SolarWindsAPM::Config[:hostname_alias]
-      warned = false
-      SolarWindsAPM.logger.stub(:warn, ->(_msg = nil, &block) { warned = true if block&.call&.include?(':hostname_alias is deprecated') }) do
-        SolarWindsAPM::Config[:hostname_alias] = 'alias'
-      end
-      assert warned, 'Expected a deprecation warning for hostname_alias'
-    ensure
-      SolarWindsAPM::Config.class_variable_get(:@@config)[:hostname_alias] = original
-    end
-
-    it 'warns on deprecated log_args' do
-      original = SolarWindsAPM::Config[:log_args]
-      warned = false
-      SolarWindsAPM.logger.stub(:warn, ->(_msg = nil, &block) { warned = true if block&.call&.include?(':log_args is deprecated') }) do
-        SolarWindsAPM::Config[:log_args] = true
-      end
-      assert warned, 'Expected a deprecation warning for log_args'
-    ensure
-      SolarWindsAPM::Config.class_variable_get(:@@config)[:log_args] = original
-    end
-
     it 'handles tracing_mode assignment' do
       original = ENV.fetch('SW_APM_TRACING_MODE', nil)
       ENV.delete('SW_APM_TRACING_MODE')

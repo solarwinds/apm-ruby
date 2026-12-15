@@ -12,7 +12,7 @@ module SolarWindsAPM
   module Logger
     module Formatter
       def call(severity, time, progname, msg)
-        return super if SolarWindsAPM::Config[:log_traceId] == :never
+        return super if (SolarWindsAPM::Config[:log_traceId] || :never) == :never
 
         msg = insert_trace_id(msg)
         super
