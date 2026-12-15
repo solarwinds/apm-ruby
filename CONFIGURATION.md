@@ -185,7 +185,7 @@ end
 > [!NOTE]
 > Consult individual [instrumentation README files](https://github.com/open-telemetry/opentelemetry-ruby-contrib/tree/main/instrumentation) for complete configuration options.
 
-## Configuration Files
+## Configuration File
 
 The configuration file should be Ruby code that sets key/values in the hash exposed by `SolarWindsAPM::Config`. See the [Configuration Reference](#configuration-reference) section for the supported values.
 
