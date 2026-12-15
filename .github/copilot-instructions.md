@@ -97,7 +97,6 @@ This project follows a layered architecture with clear module boundaries:
 - **lib/solarwinds_apm.rb**: Main entry point, handles initialization and configuration
 - **lib/solarwinds_apm/**: Module implementations organized by function
 - **test/**: Test files mirroring the lib/ structure
-- **lib/rails/generators/**: Rails generator templates
 
 ## Code Quality Standards
 

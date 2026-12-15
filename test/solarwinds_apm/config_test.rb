@@ -10,41 +10,6 @@ require 'fileutils'
 require './lib/solarwinds_apm/config'
 
 describe 'Config Test' do
-  describe '#config_file_from_env' do
-    it 'returns the absolute path of an existing file' do
-      # Use a temp file so the result doesn't depend on the permissions of the repo checkout (e.g. a CI volume mount)
-      tmpdir = File.realpath(Dir.mktmpdir('sw_apm_config'))
-      config_path = File.join(tmpdir, 'solarwinds_apm_config.rb')
-      File.write(config_path, '')
-      File.chmod(0o644, config_path)
-
-      assert_equal config_path, SolarWindsAPM::Config.config_file_from_env(config_path)
-    ensure
-      FileUtils.rm_rf(tmpdir) if tmpdir
-    end
-
-    it 'rejects a relative path even if the file exists' do
-      relative_path = 'lib/rails/generators/solarwinds_apm/templates/solarwinds_apm_initializer.rb'
-
-      warnings = []
-      SolarWindsAPM.logger.stub(:warn, ->(message = nil, &block) { warnings << (block ? block.call : message) }) do
-        assert_nil SolarWindsAPM::Config.config_file_from_env(relative_path)
-      end
-
-      assert_equal ['[SolarWindsAPM::Config/config_file_from_env] SW_APM_CONFIG_RUBY must be the absolute path of the configuration file ' \
-                    '(current setting is lib/rails/generators/solarwinds_apm/templates/solarwinds_apm_initializer.rb). No configuration file will be loaded.'],
-                   warnings
-    end
-
-    it 'rejects a directory instead of searching it for a config file' do
-      assert_nil SolarWindsAPM::Config.config_file_from_env(File.expand_path('lib/rails/generators/solarwinds_apm/templates'))
-    end
-
-    it 'returns nil for a non-existent absolute path' do
-      assert_nil SolarWindsAPM::Config.config_file_from_env('/nonexistent/path/file.rb')
-    end
-  end
-
   describe '#enable_disable_config' do
     before do
       SolarWindsAPM::Config.initialize
@@ -279,29 +244,30 @@ describe 'Config Test' do
       SolarWindsAPM::Config.initialize
     end
 
-    it 'initializes with correct default values for all configuration keys' do
-      assert_nil(SolarWindsAPM::Config[:sampling_rate])
-      assert_nil(SolarWindsAPM::Config[:sample_rate])
-      _(SolarWindsAPM::Config[:transaction_settings].class).must_equal Array
-      _(SolarWindsAPM::Config[:trigger_tracing_mode]).must_equal :enabled
-      _(SolarWindsAPM::Config[:tracing_mode]).must_equal :enabled
-      _(SolarWindsAPM::Config[:debug_level]).must_equal 3
-      _(SolarWindsAPM::Config[:log_traceId]).must_equal :never
-      _(SolarWindsAPM::Config[:tag_sql]).must_equal false
+    it 'leaves the settings unset so the code reading them applies the defaults' do
+      %i[transaction_settings trigger_tracing_mode tracing_mode debug_level log_traceId tag_sql].each do |key|
+        assert_nil(SolarWindsAPM::Config[key], "#{key} should not have a stored default")
+      end
     end
 
-    it 'check SW_APM_TRIGGER_TRACING_MODE env var overriding' do
-      ENV['SW_APM_TRIGGER_TRACING_MODE'] = 'disabled'
-      SolarWindsAPM::Config.initialize
-      _(SolarWindsAPM::Config[:trigger_tracing_mode]).must_equal :disabled
-      ENV.delete('SW_APM_TRIGGER_TRACING_MODE')
+    it 'loads no config file when SW_APM_CONFIG_RUBY is unset' do
+      original_config_ruby = ENV.delete('SW_APM_CONFIG_RUBY')
+      loaded = []
+
+      SolarWindsAPM::Config.stub(:load, ->(file) { loaded << file }) { SolarWindsAPM::Config.initialize }
+
+      assert_empty loaded
+      assert_nil SolarWindsAPM::Config[:tracing_mode]
+    ensure
+      ENV['SW_APM_CONFIG_RUBY'] = original_config_ruby if original_config_ruby
     end
 
-    it 'check SW_APM_TAG_SQL env var overriding' do
-      ENV['SW_APM_TAG_SQL'] = 'true'
+    it 'resets the settings changed before initialization' do
+      SolarWindsAPM::Config[:transaction_settings] = [{ regexp: '/healthcheck' }]
       SolarWindsAPM::Config.initialize
-      _(SolarWindsAPM::Config[:tag_sql]).must_equal true
-      ENV.delete('SW_APM_TAG_SQL')
+
+      assert_nil SolarWindsAPM::Config[:transaction_settings]
+      assert_nil SolarWindsAPM::Config[:disabled_regexps]
     end
   end
 
@@ -434,72 +400,6 @@ describe 'Config Test' do
   end
 
   describe '[]= key handling' do
-    it 'warns on deprecated sampling_rate' do
-      original = SolarWindsAPM::Config[:sampling_rate]
-      warned = false
-      SolarWindsAPM.logger.stub(:warn, ->(_msg = nil, &block) { warned = true if block&.call&.include?('[Deprecated] sampling_rate') }) do
-        SolarWindsAPM::Config[:sampling_rate] = 100
-      end
-      assert warned, 'Expected a deprecation warning for sampling_rate'
-    ensure
-      SolarWindsAPM::Config.class_variable_get(:@@config)[:sampling_rate] = original
-    end
-
-    it 'warns on deprecated sample_rate' do
-      original = SolarWindsAPM::Config[:sample_rate]
-      warned = false
-      SolarWindsAPM.logger.stub(:warn, ->(_msg = nil, &block) { warned = true if block&.call&.include?('[Deprecated] sample_rate') }) do
-        SolarWindsAPM::Config[:sample_rate] = 100
-      end
-      assert warned, 'Expected a deprecation warning for sample_rate'
-    ensure
-      SolarWindsAPM::Config.class_variable_get(:@@config)[:sample_rate] = original
-    end
-
-    it 'warns on deprecated ec2_metadata_timeout' do
-      original = SolarWindsAPM::Config[:ec2_metadata_timeout]
-      warned = false
-      SolarWindsAPM.logger.stub(:warn, ->(_msg = nil, &block) { warned = true if block&.call&.include?(':ec2_metadata_timeout is deprecated') }) do
-        SolarWindsAPM::Config[:ec2_metadata_timeout] = 1000
-      end
-      assert warned, 'Expected a deprecation warning for ec2_metadata_timeout'
-    ensure
-      SolarWindsAPM::Config.class_variable_get(:@@config)[:ec2_metadata_timeout] = original
-    end
-
-    it 'warns on deprecated http_proxy' do
-      original = SolarWindsAPM::Config[:http_proxy]
-      warned = false
-      SolarWindsAPM.logger.stub(:warn, ->(_msg = nil, &block) { warned = true if block&.call&.include?(':http_proxy is deprecated') }) do
-        SolarWindsAPM::Config[:http_proxy] = 'http://proxy'
-      end
-      assert warned, 'Expected a deprecation warning for http_proxy'
-    ensure
-      SolarWindsAPM::Config.class_variable_get(:@@config)[:http_proxy] = original
-    end
-
-    it 'warns on deprecated hostname_alias' do
-      original = SolarWindsAPM::Config[:hostname_alias]
-      warned = false
-      SolarWindsAPM.logger.stub(:warn, ->(_msg = nil, &block) { warned = true if block&.call&.include?(':hostname_alias is deprecated') }) do
-        SolarWindsAPM::Config[:hostname_alias] = 'alias'
-      end
-      assert warned, 'Expected a deprecation warning for hostname_alias'
-    ensure
-      SolarWindsAPM::Config.class_variable_get(:@@config)[:hostname_alias] = original
-    end
-
-    it 'warns on deprecated log_args' do
-      original = SolarWindsAPM::Config[:log_args]
-      warned = false
-      SolarWindsAPM.logger.stub(:warn, ->(_msg = nil, &block) { warned = true if block&.call&.include?(':log_args is deprecated') }) do
-        SolarWindsAPM::Config[:log_args] = true
-      end
-      assert warned, 'Expected a deprecation warning for log_args'
-    ensure
-      SolarWindsAPM::Config.class_variable_get(:@@config)[:log_args] = original
-    end
-
     it 'handles tracing_mode assignment' do
       original = ENV.fetch('SW_APM_TRACING_MODE', nil)
       ENV.delete('SW_APM_TRACING_MODE')
@@ -642,25 +542,92 @@ describe 'Config Test' do
       assert_equal 'checked', SolarWindsAPM::Config[:config_file_marker]
     end
 
-    it 'does not load a relative SW_APM_CONFIG_RUBY resolved against cwd' do
+    it 'lets later Config assignments override the SW_APM_CONFIG_RUBY file, and leaves unset keys to the readers' do
+      config_file = File.join(@tmpdir, 'precedence.rb')
+      File.write(config_file, "SolarWindsAPM::Config[:tracing_mode] = :disabled\nSolarWindsAPM::Config[:trigger_tracing_mode] = :disabled\n")
+      File.chmod(0o644, config_file)
+      ENV['SW_APM_CONFIG_RUBY'] = config_file
+
+      SolarWindsAPM::Config.initialize
+
+      assert_equal :disabled, SolarWindsAPM::Config[:tracing_mode]
+      assert_equal :disabled, SolarWindsAPM::Config[:trigger_tracing_mode]
+      assert_nil SolarWindsAPM::Config[:tag_sql]
+
+      # a later assignment in application code
+      SolarWindsAPM::Config[:tracing_mode] = :enabled
+
+      assert_equal :enabled, SolarWindsAPM::Config[:tracing_mode]
+      assert_equal :disabled, SolarWindsAPM::Config[:trigger_tracing_mode]
+    ensure
+      ENV.delete('SW_APM_CONFIG_RUBY')
+      SolarWindsAPM::Config.initialize
+    end
+
+    it 'loads the absolute SW_APM_CONFIG_RUBY file without warnings' do
+      ENV['SW_APM_CONFIG_RUBY'] = @checked_file
+
+      warnings = capture_logs(:warn) { SolarWindsAPM::Config.load_config_file }
+
+      assert_equal 'checked', SolarWindsAPM::Config[:config_file_marker]
+      assert_empty warnings
+    end
+
+    it 'rejects a relative SW_APM_CONFIG_RUBY even if the file exists in cwd' do
       write_config(File.join(@cwd, 'solarwinds_apm_config.rb'), 'cwd_default')
       ENV['SW_APM_CONFIG_RUBY'] = 'solarwinds_apm_config.rb'
 
-      Dir.chdir(@cwd) { SolarWindsAPM::Config.load_config_file }
+      warnings = capture_logs(:warn) { Dir.chdir(@cwd) { SolarWindsAPM::Config.load_config_file } }
 
       assert_nil SolarWindsAPM::Config[:config_file_marker]
+      assert_equal ['[SolarWindsAPM::Config/load_config_file] SW_APM_CONFIG_RUBY must be the absolute path of the configuration file ' \
+                    '(current setting is solarwinds_apm_config.rb). No configuration file will be loaded.'],
+                   warnings
     end
 
     it 'does not fall back to other files when SW_APM_CONFIG_RUBY is missing' do
       write_config(File.join(@app_dir, 'config/initializers/solarwinds_apm.rb'), 'app_rails')
-      ENV['SW_APM_CONFIG_RUBY'] = File.join(@tmpdir, 'missing.rb')
+      missing = File.join(@tmpdir, 'missing.rb')
+      ENV['SW_APM_CONFIG_RUBY'] = missing
 
-      with_rails_root(@app_dir) { SolarWindsAPM::Config.load_config_file }
+      warnings = capture_logs(:warn) { with_rails_root(@app_dir) { SolarWindsAPM::Config.load_config_file } }
 
       assert_nil SolarWindsAPM::Config[:config_file_marker]
+      assert_equal ["[SolarWindsAPM::Config/load_config_file] Could not find the configuration file set by the SW_APM_CONFIG_RUBY environment variable: #{missing}. " \
+                    'No configuration file will be loaded.'],
+                   warnings
     end
 
-    it 'does not auto-discover config files in cwd for non-Rails applications' do
+    it 'rejects a directory instead of searching it for a config file' do
+      write_config(File.join(@app_dir, 'solarwinds_apm_config.rb'), 'app_default')
+      ENV['SW_APM_CONFIG_RUBY'] = @app_dir
+
+      warnings = capture_logs(:warn) { SolarWindsAPM::Config.load_config_file }
+
+      assert_nil SolarWindsAPM::Config[:config_file_marker]
+      assert_equal ["[SolarWindsAPM::Config/load_config_file] Could not find the configuration file set by the SW_APM_CONFIG_RUBY environment variable: #{@app_dir}. " \
+                    'No configuration file will be loaded.'],
+                   warnings
+    end
+
+    it 'still applies SW_APM_DEBUG_LEVEL when SW_APM_CONFIG_RUBY is rejected' do
+      ENV['SW_APM_DEBUG_LEVEL'] = '4'
+      original_level = SolarWindsAPM.logger.level
+
+      ['relative_config.rb', File.join(@tmpdir, 'missing.rb'), @app_dir].each do |rejected_path|
+        ENV['SW_APM_CONFIG_RUBY'] = rejected_path
+        SolarWindsAPM.logger.level = Logger::FATAL
+
+        capture_logs(:warn) { SolarWindsAPM::Config.load_config_file }
+
+        assert_equal Logger::DEBUG, SolarWindsAPM.logger.level, "debug level not applied for #{rejected_path}"
+      end
+    ensure
+      ENV.delete('SW_APM_DEBUG_LEVEL')
+      SolarWindsAPM.logger.level = original_level
+    end
+
+    it 'does not auto-discover config files in cwd' do
       write_config(File.join(@cwd, 'config/initializers/solarwinds_apm.rb'), 'cwd_rails')
       write_config(File.join(@cwd, 'solarwinds_apm_config.rb'), 'cwd_default')
       ENV['BUNDLE_GEMFILE'] = File.join(@cwd, 'Gemfile')
@@ -668,38 +635,35 @@ describe 'Config Test' do
       warnings = capture_logs(:warn) { Dir.chdir(@cwd) { SolarWindsAPM::Config.load_config_file } }
 
       assert_nil SolarWindsAPM::Config[:config_file_marker]
-      assert_equal ['[SolarWindsAPM::Config/rails_config_file] Set SW_APM_CONFIG_RUBY to its absolute path to load it. ' \
+      assert_equal ['[SolarWindsAPM::Config/load_config_file] Set SW_APM_CONFIG_RUBY to its absolute path to load it. ' \
                     'Legacy file solarwinds_apm_config.rb is no longer loaded.'],
                    warnings
     end
 
-    it 'does not resolve the rails initializer against the filesystem root for non-Rails applications' do
-      config_file = nil
-      capture_logs(:warn) do # silences the legacy config warning triggered by the stub
-        File.stub(:file?, true) { config_file = SolarWindsAPM::Config.rails_config_file }
+    it 'still applies SW_APM_DEBUG_LEVEL when a legacy config file is present' do
+      write_config(File.join(@cwd, 'solarwinds_apm_config.rb'), 'cwd_default')
+      ENV['SW_APM_DEBUG_LEVEL'] = '-1'
+      original_logger = SolarWindsAPM.logger
+
+      capture_logs(:warn) { Dir.chdir(@cwd) { SolarWindsAPM::Config.load_config_file } }
+
+      assert_equal Logger::FATAL, SolarWindsAPM.logger.level
+    ensure
+      ENV.delete('SW_APM_DEBUG_LEVEL')
+      SolarWindsAPM.logger = original_logger
+    end
+
+    it 'does not load the rails config/initializers file' do
+      write_config(File.join(@app_dir, 'config/initializers/solarwinds_apm.rb'), 'app_rails')
+      ENV['BUNDLE_GEMFILE'] = File.join(@app_dir, 'Gemfile')
+      loaded = []
+
+      SolarWindsAPM::Config.stub(:load, ->(file) { loaded << file }) do
+        with_rails_root(@app_dir) { Dir.chdir(@app_dir) { SolarWindsAPM::Config.load_config_file } }
       end
 
-      assert_nil config_file
-    end
-
-    it 'warns about a legacy cwd config file when the Rails root cannot be determined' do
-      write_config(File.join(@cwd, 'solarwinds_apm_config.rb'), 'cwd_default')
-
-      warnings = capture_logs(:warn) { with_rails_root(nil) { Dir.chdir(@cwd) { SolarWindsAPM::Config.load_config_file } } }
-
+      assert_empty loaded
       assert_nil SolarWindsAPM::Config[:config_file_marker]
-      assert_equal ['[SolarWindsAPM::Config/rails_config_file] Set SW_APM_CONFIG_RUBY to its absolute path to load it. ' \
-                    'Legacy file solarwinds_apm_config.rb is no longer loaded.'],
-                   warnings
-    end
-
-    it 'loads the rails initializer from Rails.root instead of cwd' do
-      write_config(File.join(@cwd, 'config/initializers/solarwinds_apm.rb'), 'cwd_rails')
-      write_config(File.join(@app_dir, 'config/initializers/solarwinds_apm.rb'), 'app_rails')
-
-      with_rails_root(@app_dir) { Dir.chdir(@cwd) { SolarWindsAPM::Config.load_config_file } }
-
-      assert_equal 'app_rails', SolarWindsAPM::Config[:config_file_marker]
     end
 
     it 'does not load the gem default file from the Rails root' do
@@ -710,32 +674,16 @@ describe 'Config Test' do
       assert_nil SolarWindsAPM::Config[:config_file_marker]
     end
 
-    it 'resolves the rails root from an absolute BUNDLE_GEMFILE before the application is defined' do
-      write_config(File.join(@cwd, 'config/initializers/solarwinds_apm.rb'), 'cwd_rails')
-      write_config(File.join(@app_dir, 'config/initializers/solarwinds_apm.rb'), 'app_rails')
-      ENV['BUNDLE_GEMFILE'] = File.join(@app_dir, 'Gemfile')
+    it 'treats an empty SW_APM_CONFIG_RUBY as unset' do
+      write_config(File.join(@cwd, 'solarwinds_apm_config.rb'), 'cwd_default')
+      ENV['SW_APM_CONFIG_RUBY'] = '  '
 
-      with_rails_root(nil) { Dir.chdir(@cwd) { SolarWindsAPM::Config.load_config_file } }
-
-      assert_equal 'app_rails', SolarWindsAPM::Config[:config_file_marker]
-    end
-
-    it 'does not resolve the rails root from a relative BUNDLE_GEMFILE' do
-      write_config(File.join(@cwd, 'config/initializers/solarwinds_apm.rb'), 'cwd_rails')
-      ENV['BUNDLE_GEMFILE'] = 'Gemfile'
-
-      with_rails_root(nil) { Dir.chdir(@cwd) { SolarWindsAPM::Config.load_config_file } }
+      warnings = capture_logs(:warn) { Dir.chdir(@cwd) { SolarWindsAPM::Config.load_config_file } }
 
       assert_nil SolarWindsAPM::Config[:config_file_marker]
-    end
-
-    it 'treats an empty SW_APM_CONFIG_RUBY as unset' do
-      write_config(File.join(@app_dir, 'config/initializers/solarwinds_apm.rb'), 'app_rails')
-      ENV['SW_APM_CONFIG_RUBY'] = ''
-
-      with_rails_root(@app_dir) { SolarWindsAPM::Config.load_config_file }
-
-      assert_equal 'app_rails', SolarWindsAPM::Config[:config_file_marker]
+      assert_equal ['[SolarWindsAPM::Config/load_config_file] Set SW_APM_CONFIG_RUBY to its absolute path to load it. ' \
+                    'Legacy file solarwinds_apm_config.rb is no longer loaded.'],
+                   warnings
     end
 
     it 'does not load a config file rejected by PosixPermissionCheck' do
@@ -760,15 +708,6 @@ describe 'Config Test' do
       SolarWindsAPM::Config.stub(:load, ->(file) { loaded << file }) { SolarWindsAPM::Config.load_config_file }
 
       assert_equal [@checked_file], loaded
-    end
-
-    it 'loads the rails initializer without PosixPermissionCheck checks' do
-      initializer = write_config(File.join(@app_dir, 'config/initializers/solarwinds_apm.rb'), 'app_rails')
-      File.chmod(0o666, initializer)
-
-      with_rails_root(@app_dir) { SolarWindsAPM::Config.load_config_file }
-
-      assert_equal 'app_rails', SolarWindsAPM::Config[:config_file_marker]
     end
   end
 

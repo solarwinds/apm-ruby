@@ -136,4 +136,57 @@ describe 'OTelConfig response propagator resolution, initialization validation, 
       assert [true, false].include?(result)
     end
   end
+
+  describe 'default values applied where settings are read' do
+    before do
+      @original_env = %w[SW_APM_TAG_SQL SW_APM_TRIGGER_TRACING_MODE].to_h { |key| [key, ENV.delete(key)] }
+      SolarWindsAPM::Config.initialize
+    end
+
+    after do
+      @original_env.each { |key, value| value ? ENV[key] = value : ENV.delete(key) }
+      SolarWindsAPM::Config.initialize
+    end
+
+    it 'defaults tag_sql to false and trigger_tracing_mode to :enabled' do
+      refute SolarWindsAPM::OTelConfig.tag_sql_enabled?
+      assert_equal :enabled, SolarWindsAPM::OTelConfig.trigger_tracing_mode
+    end
+
+    it 'uses the Config value when the env var is unset' do
+      SolarWindsAPM::Config[:tag_sql] = true
+      SolarWindsAPM::Config[:trigger_tracing_mode] = :disabled
+
+      assert SolarWindsAPM::OTelConfig.tag_sql_enabled?
+      assert_equal :disabled, SolarWindsAPM::OTelConfig.trigger_tracing_mode
+    end
+
+    it 'applies SW_APM_TAG_SQL and SW_APM_TRIGGER_TRACING_MODE even when the Config key is not set' do
+      ENV['SW_APM_TAG_SQL'] = 'TRUE'
+      ENV['SW_APM_TRIGGER_TRACING_MODE'] = 'Disabled'
+
+      assert SolarWindsAPM::OTelConfig.tag_sql_enabled?
+      assert_equal :disabled, SolarWindsAPM::OTelConfig.trigger_tracing_mode
+    end
+
+    it 'lets the env var win over a Config value, and the Config value win over the default' do
+      SolarWindsAPM::Config[:tag_sql] = true
+      SolarWindsAPM::Config[:trigger_tracing_mode] = :disabled
+      assert SolarWindsAPM::OTelConfig.tag_sql_enabled?
+      assert_equal :disabled, SolarWindsAPM::OTelConfig.trigger_tracing_mode
+
+      ENV['SW_APM_TAG_SQL'] = 'false'
+      ENV['SW_APM_TRIGGER_TRACING_MODE'] = 'enabled'
+      refute SolarWindsAPM::OTelConfig.tag_sql_enabled?
+      assert_equal :enabled, SolarWindsAPM::OTelConfig.trigger_tracing_mode
+    end
+
+    it 'ignores invalid env values' do
+      ENV['SW_APM_TAG_SQL'] = 'yes'
+      ENV['SW_APM_TRIGGER_TRACING_MODE'] = 'maybe'
+
+      refute SolarWindsAPM::OTelConfig.tag_sql_enabled?
+      assert_equal :enabled, SolarWindsAPM::OTelConfig.trigger_tracing_mode
+    end
+  end
 end

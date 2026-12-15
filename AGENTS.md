@@ -50,7 +50,6 @@ For complete development workflow, see [CONTRIBUTING.md](CONTRIBUTING.md#develop
     - `version.rb` - Gem version
     - `constants.rb` - Shared constants
     - `logger.rb` - Logger configuration
-  - `rails/generators/` - Rails generator templates
 - **Tests**: `test/` (mirrors lib/ structure)
   - `minitest_helper.rb` - Test setup and helpers
   - `run_tests.sh` - Test execution script
