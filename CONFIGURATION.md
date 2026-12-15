@@ -189,7 +189,6 @@ end
 
 The configuration file should be Ruby code that sets key/values in the hash exposed by `SolarWindsAPM::Config`. See the [Configuration Reference](#configuration-reference) section for the supported values.
 
-### How to install the file
 
 Create the configuration file anywhere (for example `/etc/solarwinds_apm/config.rb`) and set `SW_APM_CONFIG_RUBY` to its **absolute** path. This applies to all applications, including Rails applications:
 
@@ -205,7 +204,7 @@ export SW_APM_CONFIG_RUBY=/etc/solarwinds_apm/config.rb
 ```
 
 > [!IMPORTANT]
-> Rails initializers are no longer supported as a configuration file. The `rails generate solarwinds_apm:install` generator has been removed, and APM Ruby no longer reads `config/initializers/solarwinds_apm.rb` or any other file in `config/initializers`. APM Ruby initializes when the gem is required (typically by `Bundler.require`), before Rails loads its initializers, so startup settings such as `:service_key` and `:debug_level` set there have no effect. Use environment variables or `SW_APM_CONFIG_RUBY` instead.
+> Starting with version 8.0.0, the configuration file is no longer auto-discovered, and support for any programmatic setting in a Rails initializer (including the one created by `rails generate solarwinds_apm:install`) has been removed. Use environment variables or `SW_APM_CONFIG_RUBY` instead.
 
 ### Config File Selection
 
@@ -353,7 +352,7 @@ export SW_APM_TRANSACTION_NAME=my-lambda-function
 | -------------------- | --------------- | ----------- | ------- |
 | `SW_APM_AUTO_CONFIGURE` | N/A  | By default the library is configured to work out-of-the-box with all automatic instrumentation libraries enabled. Set this to `false` to custom initialize the library with configuration options for instrumentation, see [Programmatic Configuration](#programmatic-configuration) for details. | `true` |
 | `SW_APM_COLLECTOR` | N/A | Override the default collector endpoint to which the library connects and exports data. It should be defined using the format host:port. | `apm.collector.na-01.cloud.solarwinds.com:443` |
-| `SW_APM_CONFIG_RUBY` | N/A | Absolute path of the configuration file. Relative paths and directories are rejected. Rails `config/initializers/*.rb` files are not read. | None |
+| `SW_APM_CONFIG_RUBY` | N/A | Absolute path of the configuration file. Relative paths and directories are rejected. | None |
 | `SW_APM_DEBUG_LEVEL` | `:debug_level` | Set the library's logging level, valid values are -1 through 6 (least to most verbose). <br> Setting -1 disables logging from the library. | 3 |
 | `SW_APM_ENABLED` | N/A | Enable/disable the library, setting `false` is an alternative to uninstalling `solarwinds_apm` since it will prevent the library from loading. | `true` |
 | `SW_APM_SERVICE_KEY` | `:service_key` | API token and service name in the form of `token:service_name`, **required**. | None |
