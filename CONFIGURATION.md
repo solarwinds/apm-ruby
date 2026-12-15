@@ -187,7 +187,6 @@ end
 
 The configuration file should be Ruby code that sets key/values in the hash exposed by `SolarWindsAPM::Config`. See the [Configuration Reference](#configuration-reference) section for the supported values.
 
-
 Create the configuration file anywhere (for example `/etc/solarwinds_apm/config.rb`) and set `SW_APM_CONFIG_RUBY` to its **absolute** path. This applies to all applications, including Rails applications:
 
 ```ruby
