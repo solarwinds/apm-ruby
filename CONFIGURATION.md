@@ -185,6 +185,9 @@ end
 
 ## Configuration File
 
+> [!IMPORTANT]
+> Starting with version 8.0.0, the configuration file is no longer auto-discovered, and support for any programmatic setting in a Rails initializer (including the one created by `rails generate solarwinds_apm:install`) has been removed. Use environment variables or `SW_APM_CONFIG_RUBY` instead.
+
 The configuration file is a YAML file with the `.yaml` or `.yml` extension, see [YAML Configuration File](#yaml-configuration-file).
 
 ### How to install the file
@@ -202,9 +205,6 @@ tracer_provider:
 ```bash
 export SW_APM_CONFIG_RUBY=/etc/solarwinds_apm/config.yaml
 ```
-
-> [!IMPORTANT]
-> Starting with version 8.0.0, the configuration file is no longer auto-discovered, and the Rails initializer `config/initializers/solarwinds_apm.rb` (including the one created by `rails generate solarwinds_apm:install`) is no longer loaded. A warning is logged when `solarwinds_apm_config.rb` is found in the current working directory. Use environment variables or `SW_APM_CONFIG_RUBY` instead.
 
 ### YAML Configuration File
 
