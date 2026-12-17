@@ -35,7 +35,12 @@ module SolarWindsAPM
           end
         end
 
-        root_sampler = ::OpenTelemetry.tracer_provider.sampler.instance_variable_get(:@root)
+        provider = ::OpenTelemetry.tracer_provider
+        return false unless provider.respond_to?(:sampler)
+
+        root_sampler = provider.sampler.instance_variable_get(:@root)
+        return false unless root_sampler.respond_to?(:wait_until_ready)
+
         is_ready = root_sampler.wait_until_ready(wait_milliseconds / 1000)
         !!is_ready
       end

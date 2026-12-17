@@ -143,6 +143,8 @@ For advanced use cases, you can configure OpenTelemetry instrumentation librarie
 export SW_APM_AUTO_CONFIGURE=false
 ```
 
+Before manual initialization, API calls use the existing OpenTelemetry provider (normally a no-op provider), and `solarwinds_ready?` returns `false`. After successful initialization, SolarWinds-specific API methods such as `solarwinds_ready?` and `set_transaction_name` are active.
+
 ### Basic Example
 
 Below is an example that disables Dalli instrumentation and sets the Rack instrumentation to capture certain headers as Span attributes:
