@@ -48,12 +48,13 @@ Environment variables are the most flexible way to configure the SolarWinds APM 
 | Variable | Description | Default | Example |
 |----------|-------------|---------|---------|
 | `SW_APM_ENABLED` | Enable/disable the entire library | `true` | `false` |
-| `SW_APM_DEBUG_LEVEL` | Logging verbosity (-1 to 6) | `3` | `5` |
 | `SW_APM_COLLECTOR` | Collector endpoint override | `apm.collector.na-01.cloud.solarwinds.com:443` | `apm.collector.eu-01.cloud.solarwinds.com:443` |
 
 For more configuration options see [Configuration Reference](#configuration-reference).
 
 ### OpenTelemetry Integration
+
+`OTEL_LOG_LEVEL` sets the internal log level for both the OpenTelemetry SDK and the SolarWinds APM Ruby distribution. Supported values are `debug`, `info`, `warn`, `error`, and `fatal` (default: `info`). The YAML `log_level` property provides the same setting; `OTEL_LOG_LEVEL` takes precedence. `SW_APM_DEBUG_LEVEL` is no longer supported.
 
 #### Exporters
 
@@ -202,23 +203,20 @@ tracer_provider:
 export SW_APM_CONFIG_RUBY=/etc/solarwinds_apm/config.yaml
 ```
 
-The YAML structure is based on [OpenTelemetry declarative configuration](https://github.com/open-telemetry/opentelemetry-configuration) to set the foundation for adoption. For now, APM Ruby only uses the YAML paths listed in the [Configuration Reference](#configuration-reference) and everything else is ignored. The sample file [examples/solarwinds_apm.yaml](examples/solarwinds_apm.yaml) describes every supported YAML setting and its default, where applicable.
+The YAML structure is based on [OpenTelemetry declarative configuration](https://github.com/open-telemetry/opentelemetry-configuration) to set the foundation for adoption. For now, APM Ruby only uses the YAML paths listed in the [Configuration Reference](#configuration-reference) and `log_level` described under [OpenTelemetry Integration](#opentelemetry-integration); everything else is ignored. The sample file [examples/solarwinds_apm.yaml](examples/solarwinds_apm.yaml) provides additional examples.
 
 ### Environment Variable Substitution
 
 Values in the YAML file can reference environment variables, following the [OpenTelemetry configuration data model](https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/configuration/data-model.md#environment-variable-substitution):
 
 ```yaml
+log_level: ${LOG_LEVEL:-info}
 tracer_provider:
   sampler:
     swo_http:
       service_key: ${SW_APM_SERVICE_KEY}
       collector: ${env:COLLECTOR_HOST:-apm.collector.na-01.cloud.solarwinds.com}
       tracing_enabled: ${TRACING_ENABLED:-true}
-distribution:
-  solarwinds:
-    logging:
-      level: ${LOG_LEVEL:-info}
 ```
 
 > [!TIP]
@@ -399,7 +397,6 @@ For OpenTelemetry environment variables, see [OpenTelemetry Integration](#opente
 | `SW_APM_AUTO_CONFIGURE` | — | — | Set to `false` to initialize instrumentation manually; see [Programmatic Configuration](#programmatic-configuration). | `true` |
 | `SW_APM_COLLECTOR` | `tracer_provider.sampler.swo_http.collector` | — | Collector host, optionally with a port. | `apm.collector.na-01.cloud.solarwinds.com:443` |
 | `SW_APM_CONFIG_RUBY` | — | — | Absolute path to a [YAML configuration file](#configuration-file) (`.yaml` or `.yml`). Relative paths and directories are rejected. | None |
-| `SW_APM_DEBUG_LEVEL` | `distribution.solarwinds.logging.level` | `:debug_level` | Environment variable: `-1` through `6`; `-1` disables logging. YAML: `fatal` (0), `error` (1), `warn` (2), `info` (3), or `debug` (4). | `3` / `info` |
 | `SW_APM_ENABLED` | — | — | Set to `false` to prevent the library from loading. | `true` |
 | `SW_APM_SERVICE_KEY` | `tracer_provider.sampler.swo_http.service_key` | `:service_key` | API token and service name as `token:service_name`; required. | None |
 | `SW_APM_TAG_SQL` | `instrumentation/development.ruby.swo_db.sql_tag` | `:tag_sql` | Enable SQL trace-context tagging: `true` or `false`. See [SQL Query Tagging](#sql-query-tagging). | `false` |
@@ -409,19 +406,6 @@ For OpenTelemetry environment variables, see [OpenTelemetry Integration](#opente
 | — | `instrumentation/development.ruby.swo_logger.log_traceId` | `:log_traceId` | Include trace context in application logs: `never`, `sampled`, `traced`, or `always`. YAML `true` means `traced`; `false` means `never`. | `never` |
 | — | `tracer_provider.sampler.swo_http.tracing_enabled` | `:tracing_mode` | Enable tracing and metrics: YAML `true` or `false`. | `true` |
 | — | `tracer_provider.sampler.swo_http.transaction_settings` | `:transaction_settings` | List of `regex` and `tracing` (`enabled` or `disabled`); see [Transaction Filtering](#transaction-filtering). | None |
-
-### Debug Levels
-
-| Level | Description |
-|-------|-------------|
-| `-1` | Logging disabled |
-| `0` | Fatal errors only |
-| `1` | Errors |
-| `2` | Warnings |
-| `3` | Info (default) |
-| `4` | Debug |
-| `5` | Verbose |
-| `6` | Maximum verbosity |
 
 ## Troubleshooting
 
@@ -436,8 +420,6 @@ Enable debug logging and look for:
 
 ```bash
 # Enable detailed logging
-export SW_APM_DEBUG_LEVEL=5
-# Or use otel debug level
 export OTEL_LOG_LEVEL=debug
 ```
 
