@@ -49,7 +49,6 @@ begin
       SolarWindsAPM.logger.warn 'See: https://github.com/solarwinds/apm-ruby/blob/main/CONFIGURATION.md#in-code-configuration'
       SolarWindsAPM.logger.warn "\e[1mPlease discard this message if application have already taken this action.\e[0m"
       SolarWindsAPM.logger.warn '=============================================================='
-      require 'solarwinds_apm/noop'
     end
   end
 rescue StandardError => e
