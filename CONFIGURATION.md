@@ -293,7 +293,7 @@ SolarWindsAPM::Config[:transaction_settings] = [
 ]
 ```
 
-The same settings in a [YAML configuration file](#yaml-configuration-file):
+The same settings in a [YAML configuration file](#configuration-file):
 
 ```yaml
 tracer_provider:
@@ -318,7 +318,7 @@ Append trace context to database queries as SQL comments for correlation between
 export SW_APM_TAG_SQL=true        # Enable SQL tagging
 ```
 
-It can also be enabled with `sql_tag` in a [YAML configuration file](#yaml-configuration-file).
+It can also be enabled with `sql_tag` in a [YAML configuration file](#configuration-file).
 
 Output:
 
@@ -346,7 +346,7 @@ Include trace context in your application logs for better correlation:
 SolarWindsAPM::Config[:log_traceId] = :traced
 ```
 
-Or set `log_traceId` in a [YAML configuration file](#yaml-configuration-file).
+Or set `log_traceId` in a [YAML configuration file](#configuration-file).
 
 This adds trace and span IDs to log entries when using supported logging frameworks. See also [Exporting Application Logs](#exporting-application-logs) on how to send logs to SolarWinds Observability.
 
@@ -398,7 +398,7 @@ For OpenTelemetry environment variables, see [OpenTelemetry Integration](#opente
 | -------------------- | --------- | ------------------------------ | -------------------- | ------- |
 | `SW_APM_AUTO_CONFIGURE` | — | — | Set to `false` to initialize instrumentation manually; see [Programmatic Configuration](#programmatic-configuration). | `true` |
 | `SW_APM_COLLECTOR` | `tracer_provider.sampler.swo_http.collector` | — | Collector host, optionally with a port. | `apm.collector.na-01.cloud.solarwinds.com:443` |
-| `SW_APM_CONFIG_RUBY` | — | — | Absolute path to a [YAML configuration file](#yaml-configuration-file) (`.yaml` or `.yml`). Relative paths and directories are rejected. | None |
+| `SW_APM_CONFIG_RUBY` | — | — | Absolute path to a [YAML configuration file](#configuration-file) (`.yaml` or `.yml`). Relative paths and directories are rejected. | None |
 | `SW_APM_DEBUG_LEVEL` | `distribution.solarwinds.logging.level` | `:debug_level` | Environment variable: `-1` through `6`; `-1` disables logging. YAML: `fatal` (0), `error` (1), `warn` (2), `info` (3), or `debug` (4). | `3` / `info` |
 | `SW_APM_ENABLED` | — | — | Set to `false` to prevent the library from loading. | `true` |
 | `SW_APM_SERVICE_KEY` | `tracer_provider.sampler.swo_http.service_key` | `:service_key` | API token and service name as `token:service_name`; required. | None |
