@@ -54,9 +54,12 @@ For more configuration options see [Configuration Reference](#configuration-refe
 
 ### OpenTelemetry Integration
 
-#### Log level
+#### Log Level
 
-`OTEL_LOG_LEVEL` sets the internal log level for both the OpenTelemetry SDK and the SolarWinds APM Ruby distribution. Supported values are `debug`, `info`, `warn`, `error`, and `fatal` (default: `info`). The YAML `log_level` property provides the same setting; `OTEL_LOG_LEVEL` takes precedence. `SW_APM_DEBUG_LEVEL` is no longer supported.
+> [!IMPORTANT]
+> Starting with version 8.0.0, `SW_APM_DEBUG_LEVEL` is no longer supported. Use the `OTEL_LOG_LEVEL` environment variable or the YAML `log_level` property instead.
+
+`OTEL_LOG_LEVEL` sets the log level for both the OpenTelemetry SDK and SolarWinds APM Ruby. Supported values are `debug`, `info`, `warn`, `error`, and `fatal` (default: `info`). The YAML `log_level` property provides the same setting; `OTEL_LOG_LEVEL` takes precedence.
 
 #### Exporters
 
@@ -413,7 +416,7 @@ For OpenTelemetry environment variables, see [OpenTelemetry Integration](#opente
 
 ### Log Analysis
 
-Enable debug logging and look for:
+Enable [debug logging](#log-level) and look for:
 
 - Service key validation
 - Collector connection status
