@@ -132,7 +132,7 @@ The [Logger instrumentation](https://github.com/open-telemetry/opentelemetry-rub
 
 ## Programmatic Configuration
 
-For advanced use cases, you can configure OpenTelemetry instrumentation libraries programmatically using the `SolarWindsAPM::OTelConfig.initialize_with_config` block.
+You can set SolarWinds options with `SolarWindsAPM::Config` and configure OpenTelemetry instrumentation with `SolarWindsAPM::OTelConfig.initialize_with_config`.
 
 ### Prerequisites
 
@@ -143,18 +143,26 @@ For advanced use cases, you can configure OpenTelemetry instrumentation librarie
 export SW_APM_AUTO_CONFIGURE=false
 ```
 
+Set initialization-time options after requiring the gem and before calling `initialize_with_config`. Environment variables take precedence. `:log_traceId` is read at runtime. Setting `:debug_level` after requiring the gem can affect OTel logging during initialization, but does not update the SolarWinds logger.
+
 ### Basic Example
 
-Below is an example that disables Dalli instrumentation and sets the Rack instrumentation to capture certain headers as Span attributes:
+This example enables SQL tagging, disables tracing, disables Dalli instrumentation, and configures Rack:
 
 ```ruby
 # note auto-configure must be disabled, e.g. export SW_APM_AUTO_CONFIGURE=false
 require 'solarwinds_apm'
+
+SolarWindsAPM::Config[:tag_sql] = true
+SolarWindsAPM::Config[:tracing_mode] = :disabled
+
 SolarWindsAPM::OTelConfig.initialize_with_config do |config|
   config["OpenTelemetry::Instrumentation::Dalli"] = {:enabled => false}
   config["OpenTelemetry::Instrumentation::Rack"]  = {:allowed_request_headers => ['header1', 'header2']}
 end
 ```
+
+The initialization block must not be empty. See the [Configuration Reference](#configuration-reference) for available SolarWinds keys.
 
 Advanced Configuration
 
@@ -390,12 +398,12 @@ export SW_APM_TRANSACTION_NAME=my-lambda-function
 
 ## Configuration Reference
 
-This table lists SolarWinds settings. A dash means that the configuration method does not support that setting. The Ruby keys identify settings used in configuration files before version 8.0; they do not imply that Ruby configuration files are supported in version 8.0.
+Ruby keys can be assigned programmatically with `SolarWindsAPM::Config`. Before 8.0, they could also be used in Ruby configuration files. A dash means the setting is unavailable through that method.
 
 For OpenTelemetry environment variables, see [OpenTelemetry Integration](#opentelemetry-integration). See [Configuration Precedence](#configuration-precedence) for how settings are applied.
 
-| Environment variable | YAML path | Ruby config file key (pre-8.0) | Description / values | Default |
-| -------------------- | --------- | ------------------------------ | -------------------- | ------- |
+| Environment variable | YAML path | Ruby key (programmatic / pre-8.0 file) | Description / values | Default |
+| -------------------- | --------- | -------------------------------------- | -------------------- | ------- |
 | `SW_APM_AUTO_CONFIGURE` | — | — | Set to `false` to initialize instrumentation manually; see [Programmatic Configuration](#programmatic-configuration). | `true` |
 | `SW_APM_COLLECTOR` | `tracer_provider.sampler.swo_http.collector` | — | Collector host, optionally with a port. | `apm.collector.na-01.cloud.solarwinds.com:443` |
 | `SW_APM_CONFIG_RUBY` | — | — | Absolute path to a [YAML configuration file](#configuration-file) (`.yaml` or `.yml`). Relative paths and directories are rejected. | None |
@@ -403,12 +411,12 @@ For OpenTelemetry environment variables, see [OpenTelemetry Integration](#opente
 | `SW_APM_ENABLED` | — | — | Set to `false` to prevent the library from loading. | `true` |
 | `SW_APM_SERVICE_KEY` | `tracer_provider.sampler.swo_http.service_key` | `:service_key` | API token and service name as `token:service_name`; required. | None |
 | `SW_APM_TAG_SQL` | `instrumentation/development.ruby.swo_db.sql_tag` | `:tag_sql` | Enable SQL trace-context tagging: `true` or `false`. See [SQL Query Tagging](#sql-query-tagging). | `false` |
-| `SW_APM_TRIGGER_TRACING_MODE` | `tracer_provider.sampler.swo_http.trigger_tracing_enabled` | `:trigger_tracing_mode` | Enable trigger tracing: environment variable `enabled` or `disabled`; YAML `true` or `false`. Disabling it may impact DEM visibility. | `enabled` / `true` |
+| `SW_APM_TRIGGER_TRACING_MODE` | `tracer_provider.sampler.swo_http.trigger_tracing_enabled` | `:trigger_tracing_mode` | Enable trigger tracing: environment variable `enabled` or `disabled`; YAML `true` or `false`; Ruby `:enabled` or `:disabled`. Disabling it may impact DEM visibility. | `enabled` / `true` |
 | `SW_APM_LAMBDA_PRELOAD_DEPS` | — | — | In AWS Lambda, set to `false` to disable dependency preloading and instrumentation installation. | `true` |
 | `SW_APM_TRANSACTION_NAME` | — | — | Customize transaction names, typically for Lambda. Precedence: custom SDK > environment variable > automatic naming. | None |
 | — | `instrumentation/development.ruby.swo_logger.log_traceId` | `:log_traceId` | Include trace context in application logs: `never`, `sampled`, `traced`, or `always`. YAML `true` means `traced`; `false` means `never`. | `never` |
-| — | `tracer_provider.sampler.swo_http.tracing_enabled` | `:tracing_mode` | Enable tracing and metrics: YAML `true` or `false`. | `true` |
-| — | `tracer_provider.sampler.swo_http.transaction_settings` | `:transaction_settings` | List of `regex` and `tracing` (`enabled` or `disabled`); see [Transaction Filtering](#transaction-filtering). | None |
+| — | `tracer_provider.sampler.swo_http.tracing_enabled` | `:tracing_mode` | Enable tracing and metrics: YAML `true` or `false`; Ruby `:enabled` or `:disabled`. | `true` |
+| — | `tracer_provider.sampler.swo_http.transaction_settings` | `:transaction_settings` | List of YAML `regex` and `tracing` (`enabled` or `disabled`) or Ruby `regexp` and `tracing` (`:enabled` or `:disabled`); see [Transaction Filtering](#transaction-filtering). | None |
 
 ### Debug Levels
 
