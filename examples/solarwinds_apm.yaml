@@ -12,7 +12,11 @@
 #   is not set or empty). Use $$ for a literal $. Write references in block style, as in this file.
 #
 # Except for service_key, the values below are the defaults.
-# See https://github.com/solarwinds/apm-ruby/blob/main/CONFIGURATION.md#yaml-configuration-file for details.
+# See https://github.com/solarwinds/apm-ruby/blob/main/CONFIGURATION.md#configuration-file for details.
+
+# Internal log level for APM Ruby and the OpenTelemetry SDK: fatal, error, warn, info, or debug.
+# Overridden by OTEL_LOG_LEVEL.
+log_level: info
 
 tracer_provider:
   sampler:
@@ -45,12 +49,6 @@ tracer_provider:
       #     tracing: disabled
       #   - regex: '/CONSUMER:.*process/'
       #     tracing: disabled
-
-distribution:
-  solarwinds:
-    logging:
-      # APM Ruby log level: fatal, error, warn, info, or debug. Overridden by SW_APM_DEBUG_LEVEL.
-      level: info
 
 instrumentation/development:
   ruby:

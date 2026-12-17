@@ -28,12 +28,14 @@ describe 'Config YAML Test' do
   end
 
   before do
-    @env_keys = %w[SW_APM_CONFIG_RUBY SW_APM_COLLECTOR SW_APM_TRIGGER_TRACING_MODE SW_APM_DEBUG_LEVEL SW_APM_TAG_SQL
+    @env_keys = %w[SW_APM_CONFIG_RUBY SW_APM_COLLECTOR SW_APM_TRIGGER_TRACING_MODE SW_APM_DEBUG_LEVEL OTEL_LOG_LEVEL SW_APM_TAG_SQL
                    SW_APM_SERVICE_KEY TEST_TRACING_ENABLED]
     @original_env = ENV.to_h.slice(*@env_keys)
     @env_keys.each { |k| ENV.delete(k) }
-    @config_keys = %i[service_key tracing_mode trigger_tracing_mode transaction_settings debug_level tag_sql log_traceId]
+    @config_keys = %i[service_key tracing_mode trigger_tracing_mode transaction_settings tag_sql log_traceId]
     @original_config = @config_keys.to_h { |k| [k, SolarWindsAPM::Config[k]] }
+    @sw_level = SolarWindsAPM.logger.level
+    @otel_level = OpenTelemetry.logger.level
     @tmpdir = File.realpath(Dir.mktmpdir('sw_apm_config'))
     SolarWindsAPM::Config[:config_file_marker] = nil
   end
@@ -42,6 +44,8 @@ describe 'Config YAML Test' do
     @env_keys.each { |k| ENV.delete(k) }
     @original_config.each { |k, v| SolarWindsAPM::Config[k] = v }
     ENV.update(@original_env)
+    SolarWindsAPM.logger.level = @sw_level
+    OpenTelemetry.logger.level = @otel_level
     FileUtils.rm_rf(@tmpdir)
     SolarWindsAPM::Config[:config_file_marker] = nil
   end
@@ -96,32 +100,26 @@ describe 'Config YAML Test' do
   end
 
   it 'maps the logging level' do
-    assert_empty load_content('config.yaml', <<~YAML)
-      distribution:
-        solarwinds:
-          logging:
-            level: warn
-    YAML
+    assert_empty load_content('config.yaml', 'log_level: warn')
 
-    assert_equal 2, SolarWindsAPM::Config[:debug_level]
     assert_equal Logger::WARN, SolarWindsAPM.logger.level
+    assert_equal Logger::WARN, OpenTelemetry.logger.level
   end
 
   it 'maps every logging level name' do
-    { 'fatal' => 0, 'error' => 1, 'warn' => 2, 'info' => 3, 'DEBUG' => 4 }.each do |level, debug_level|
-      assert_empty load_content('config.yaml', "distribution: { solarwinds: { logging: { level: #{level} } } }")
-      assert_equal debug_level, SolarWindsAPM::Config[:debug_level]
+    { 'fatal' => Logger::FATAL, 'error' => Logger::ERROR, 'warn' => Logger::WARN,
+      'info' => Logger::INFO, 'DEBUG' => Logger::DEBUG }.each do |level, expected|
+      assert_empty load_content('config.yaml', "log_level: #{level}")
+      assert_equal expected, SolarWindsAPM.logger.level
+      assert_equal expected, OpenTelemetry.logger.level
     end
   end
 
-  it 'warns about an unknown logging level and keeps the current one' do
-    SolarWindsAPM::Config[:debug_level] = 1
-
-    warnings = load_content('config.yaml', 'distribution: { solarwinds: { logging: { level: loud } } }')
-
-    assert_equal 1, SolarWindsAPM::Config[:debug_level]
-    assert_equal 1, warnings.size
-    assert_includes warnings.first, 'current setting is loud'
+  it 'warns about an unknown logging level and uses info' do
+    warnings = load_content('config.yaml', 'log_level: loud')
+    assert_equal ['[SolarWindsAPM::Config/set_log_level] Log level must be fatal/error/warn/info/debug. Using info.'], warnings
+    assert_equal Logger::INFO, SolarWindsAPM.logger.level
+    assert_equal Logger::INFO, OpenTelemetry.logger.level
   end
 
   it 'maps sql_tag and log_traceId' do
@@ -165,7 +163,7 @@ describe 'Config YAML Test' do
     YAML
 
     assert_equal 'token:from-env', SolarWindsAPM::Config[:service_key]
-    assert_equal 2, SolarWindsAPM::Config[:debug_level]
+    assert_equal Logger::INFO, SolarWindsAPM.logger.level
     assert_equal true, SolarWindsAPM::Config[:tag_sql]
     assert_nil SolarWindsAPM::Config[:disabled]
     assert_nil SolarWindsAPM::Config[:resource]
@@ -192,16 +190,43 @@ describe 'Config YAML Test' do
   end
 
   it 'keeps the precedence of environment variables for the logging level and sql_tag' do
-    ENV['SW_APM_DEBUG_LEVEL'] = '1'
+    ENV['OTEL_LOG_LEVEL'] = 'error'
     ENV['SW_APM_TAG_SQL'] = 'false'
 
     load_content('config.yaml', <<~YAML)
-      distribution: { solarwinds: { logging: { level: debug } } }
+      log_level: debug
       instrumentation/development: { ruby: { swo_db: { sql_tag: true } } }
     YAML
 
     assert_equal Logger::ERROR, SolarWindsAPM.logger.level
+    assert_equal Logger::ERROR, OpenTelemetry.logger.level
     assert_equal false, SolarWindsAPM::Config[:tag_sql]
+  end
+
+  it 'uses the YAML level when the environment level is empty' do
+    ENV['OTEL_LOG_LEVEL'] = ''
+
+    assert_empty load_content('config.yaml', 'log_level: debug')
+    assert_equal Logger::DEBUG, SolarWindsAPM.logger.level
+    assert_equal Logger::DEBUG, OpenTelemetry.logger.level
+    assert_equal '', ENV.fetch('OTEL_LOG_LEVEL', nil)
+  end
+
+  it 'uses info instead of YAML when the environment level is invalid' do
+    ENV['OTEL_LOG_LEVEL'] = 'invalid'
+
+    warnings = load_content('config.yaml', 'log_level: debug')
+    assert_equal ['[SolarWindsAPM::Config/set_log_level] Log level must be fatal/error/warn/info/debug. Using info.'], warnings
+    assert_equal Logger::INFO, SolarWindsAPM.logger.level
+    assert_equal Logger::INFO, OpenTelemetry.logger.level
+  end
+
+  it 'expands a log level from an environment variable' do
+    ENV['TEST_TRACING_ENABLED'] = 'warn'
+
+    assert_empty load_content('config.yaml', 'log_level: ${TEST_TRACING_ENABLED:-info}')
+    assert_equal Logger::WARN, SolarWindsAPM.logger.level
+    assert_equal Logger::WARN, OpenTelemetry.logger.level
   end
 
   it 'expands environment variable references' do

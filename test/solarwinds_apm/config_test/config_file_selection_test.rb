@@ -118,8 +118,9 @@ describe 'Config File Selection Test' do
                    warnings
     end
 
-    it 'still applies SW_APM_DEBUG_LEVEL when SW_APM_CONFIG_RUBY is rejected' do
-      ENV['SW_APM_DEBUG_LEVEL'] = '4'
+    it 'still applies OTEL_LOG_LEVEL when SW_APM_CONFIG_RUBY is rejected' do
+      original_env = ENV.fetch('OTEL_LOG_LEVEL', nil)
+      ENV['OTEL_LOG_LEVEL'] = 'debug'
       original_level = SolarWindsAPM.logger.level
 
       ['relative_config.yaml', File.join(@tmpdir, 'missing.yaml'), @app_dir].each do |rejected_path|
@@ -131,7 +132,7 @@ describe 'Config File Selection Test' do
         assert_equal Logger::DEBUG, SolarWindsAPM.logger.level, "debug level not applied for #{rejected_path}"
       end
     ensure
-      ENV.delete('SW_APM_DEBUG_LEVEL')
+      ENV['OTEL_LOG_LEVEL'] = original_env
       SolarWindsAPM.logger.level = original_level
     end
 
