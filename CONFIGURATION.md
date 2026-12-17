@@ -188,11 +188,7 @@ end
 > [!IMPORTANT]
 > Starting with version 8.0.0, the configuration file is no longer auto-discovered, and support for any programmatic setting in a Rails initializer (including the one created by `rails generate solarwinds_apm:install`) has been removed. Use environment variables or `SW_APM_CONFIG_RUBY` instead.
 
-The configuration file is a YAML file with the `.yaml` or `.yml` extension, see [YAML Configuration File](#yaml-configuration-file).
-
-### How to install the file
-
-Create the configuration file anywhere (for example `/etc/solarwinds_apm/config.yaml`) and set `SW_APM_CONFIG_RUBY` to its **absolute** path. This applies to all applications, including Rails applications:
+The configuration file is a YAML file with the `.yaml` or `.yml` extension. Create it anywhere (for example `/etc/solarwinds_apm/config.yaml`), ensure the file and its parent directories are not world-writable, and set `SW_APM_CONFIG_RUBY` to its **absolute** path. This applies to all applications, including Rails:
 
 ```yaml
 # /etc/solarwinds_apm/config.yaml
@@ -206,39 +202,9 @@ tracer_provider:
 export SW_APM_CONFIG_RUBY=/etc/solarwinds_apm/config.yaml
 ```
 
-### YAML Configuration File
+The YAML structure is based on [OpenTelemetry declarative configuration](https://github.com/open-telemetry/opentelemetry-configuration) to set the foundation for adoption. For now, APM Ruby only uses the YAML paths listed in the [Configuration Reference](#configuration-reference) and everything else is ignored. The sample file [examples/solarwinds_apm.yaml](examples/solarwinds_apm.yaml) describes every supported YAML setting and its default, where applicable.
 
-The file can be an [OpenTelemetry declarative configuration](https://github.com/open-telemetry/opentelemetry-configuration) file, but APM Ruby only uses the YAML paths listed in the [Configuration Reference](#configuration-reference). Everything else is ignored, including OpenTelemetry settings such as `disabled`, `resource`, `propagator`, exporters, or `proxy`:
-
-```yaml
-tracer_provider:
-  sampler:
-    swo_http:
-      service_key: ${SW_APM_SERVICE_KEY}
-      collector: "apm.collector.na-01.cloud.solarwinds.com"
-      tracing_enabled: true
-      trigger_tracing_enabled: true
-      transaction_settings:
-        - tracing: "disabled"
-          regex: "/.*health.*/"
-distribution:
-  solarwinds:
-    logging:
-      level: info
-instrumentation/development:
-  ruby:
-    swo_db:
-      sql_tag: true
-    swo_logger:
-      log_traceId: true
-```
-
-The sample file [examples/solarwinds_apm.yaml](examples/solarwinds_apm.yaml) describes every supported YAML setting and its default, where applicable.
-
-> [!WARNING]
-> Don't write the actual service key (API token) in the YAML file. The file is often committed to source control, copied into images, or readable by other users. Reference an environment variable instead, e.g. `service_key: ${SW_APM_SERVICE_KEY}`, and keep the key in a secret store or the deployment environment.
-
-#### Environment Variable Substitution
+### Environment Variable Substitution
 
 Values in the YAML file can reference environment variables, following the [OpenTelemetry configuration data model](https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/configuration/data-model.md#environment-variable-substitution):
 
@@ -258,8 +224,6 @@ distribution:
 > [!TIP]
 > Write references in block style, as in the example above. In flow style (`{ ... }` or `[ ... ]`), the `}` of an unquoted reference ends the collection and the file fails to load. Quote the reference instead, e.g. `{ level: "${LOG_LEVEL:-info}" }`, keeping in mind that quoted values are strings.
 
-References are expanded in the whole file, but only the [supported settings](#yaml-configuration-file) are used. For example, `disabled: ${OTEL_SDK_DISABLED:-false}` is expanded but has no effect, use `SW_APM_ENABLED` to disable APM Ruby.
-
 | Reference | Result |
 | --------- | ------ |
 | `${NAME}` or `${env:NAME}` | Value of the environment variable `NAME`, or an empty value (`null`) if it is not set |
@@ -273,22 +237,12 @@ References are expanded in the whole file, but only the [supported settings](#ya
 - An invalid reference, e.g. `${NAME:?error}`, is an error: a warning is logged and no configuration from the file is applied.
 - Environment variables read by APM Ruby, such as `SW_APM_SERVICE_KEY` or `SW_APM_COLLECTOR`, still take precedence over the file, whether or not the file references them.
 
-> [!IMPORTANT]
-> `SW_APM_CONFIG_RUBY` only accepts a YAML file with the `.yaml` or `.yml` extension. If it is set to any other file, such as a Ruby or JSON file, a warning is logged and no configuration is applied.
-
-### Config File Selection
-
-Only the file set by `SW_APM_CONFIG_RUBY` is loaded. It must be an absolute path to a file. A relative path, a directory, or a missing file means no configuration file is loaded, and no other location is searched, including the current working directory and the Rails `config/initializers` directory.
-
 ### Config File Security
 
-The config file controls where data is sent and may contain the service key. On POSIX systems (Linux, macOS), APM Ruby resolves symlinks in the path set by `SW_APM_CONFIG_RUBY`, then refuses to load the file, and logs a warning naming the reason, if:
+On POSIX systems (Linux, macOS), APM Ruby resolves symlinks in the path set by `SW_APM_CONFIG_RUBY`, then refuses to load the file, and logs a warning naming the reason, if:
 
 - the file is world-writable, or
 - any directory in the resolved path, up to `/`, is world-writable without the sticky bit.
-
-> [!NOTE]
-> File permissions are only checked on POSIX systems.
 
 #### Containers (Docker and Kubernetes)
 
