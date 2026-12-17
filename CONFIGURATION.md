@@ -142,7 +142,6 @@ OpenTelemetry instrumentation libraries can also be programmatically configured 
 
 > [!IMPORTANT]
 > Programmatic configuration requires disabling auto-configuration:
-> 
 > ```bash
 > export SW_APM_AUTO_CONFIGURE=false
 > ```
