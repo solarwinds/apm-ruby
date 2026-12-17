@@ -57,7 +57,7 @@ For more configuration options see [Configuration Reference](#configuration-refe
 #### Log Level
 
 > [!IMPORTANT]
-> Starting with version 8.0.0, `SW_APM_DEBUG_LEVEL` is no longer supported. Use the `OTEL_LOG_LEVEL` environment variable or the YAML `log_level` property instead.
+> Starting with version 8.0.0, the `SW_APM_DEBUG_LEVEL` environment variable (`:debug_level` config key) is no longer supported. Use the `OTEL_LOG_LEVEL` environment variable or the YAML `log_level` property instead.
 
 `OTEL_LOG_LEVEL` sets the log level for both the OpenTelemetry SDK and SolarWinds APM Ruby. Supported values are `debug`, `info`, `warn`, `error`, and `fatal` (default: `info`). The YAML `log_level` property provides the same setting; `OTEL_LOG_LEVEL` takes precedence.
 
@@ -141,10 +141,7 @@ The [Logger instrumentation](https://github.com/open-telemetry/opentelemetry-rub
 OpenTelemetry instrumentation libraries can also be programmatically configured using the `SolarWindsAPM::OTelConfig.initialize_with_config` block.
 
 > [!IMPORTANT]
-> Programmatic configuration requires disabling auto-configuration:
-> ```bash
-> export SW_APM_AUTO_CONFIGURE=false
-> ```
+> Programmatic configuration requires disabling auto-configuration: `export SW_APM_AUTO_CONFIGURE=false`
 
 Below is an example that sets the service key and disables auto-configuration via environment variables, then programmatically disables Dalli instrumentation and sets the Rack instrumentation to capture certain headers as Span attributes:
 
