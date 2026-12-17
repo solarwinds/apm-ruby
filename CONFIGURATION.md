@@ -29,7 +29,7 @@ require 'solarwinds_apm'
 Configuration can be set in multiple ways with the following precedence order (highest to lowest):
 
 1. **Environment Variables** - Highest priority, for the settings that have one (see the [Configuration Reference](#configuration-reference))
-2. **Programmatic Configuration** - Set in Ruby code
+2. **Programmatic Configuration** - Configure OpenTelemetry instrumentations in Ruby code
 3. **Configuration File** - The YAML file set by `SW_APM_CONFIG_RUBY`
 4. **Default Values** - Built-in defaults, applied only when a setting isn't set by any of the above
 
@@ -132,23 +132,23 @@ The [Logger instrumentation](https://github.com/open-telemetry/opentelemetry-rub
 
 ## Programmatic Configuration
 
-For advanced use cases, you can configure OpenTelemetry instrumentation libraries programmatically using the `SolarWindsAPM::OTelConfig.initialize_with_config` block.
-
-### Prerequisites
+OpenTelemetry instrumentation libraries can also be programmatically configured using the `SolarWindsAPM::OTelConfig.initialize_with_config` block.
 
 > [!IMPORTANT]
 > Programmatic configuration requires disabling auto-configuration:
+> 
+> ```bash
+> export SW_APM_AUTO_CONFIGURE=false
+> ```
+
+Below is an example that sets the service key and disables auto-configuration via environment variables, then programmatically disables Dalli instrumentation and sets the Rack instrumentation to capture certain headers as Span attributes:
 
 ```bash
 export SW_APM_AUTO_CONFIGURE=false
+export export SW_APM_SERVICE_KEY=<api-token>:<service-name>
 ```
 
-### Basic Example
-
-Below is an example that disables Dalli instrumentation and sets the Rack instrumentation to capture certain headers as Span attributes:
-
 ```ruby
-# note auto-configure must be disabled, e.g. export SW_APM_AUTO_CONFIGURE=false
 require 'solarwinds_apm'
 SolarWindsAPM::OTelConfig.initialize_with_config do |config|
   config["OpenTelemetry::Instrumentation::Dalli"] = {:enabled => false}
@@ -156,7 +156,7 @@ SolarWindsAPM::OTelConfig.initialize_with_config do |config|
 end
 ```
 
-Advanced Configuration
+An example of more advanced instrumentation configuration:
 
 ```ruby
 SolarWindsAPM::OTelConfig.initialize_with_config do |config|
