@@ -149,7 +149,7 @@ Below is an example that sets the service key and disables auto-configuration vi
 
 ```bash
 export SW_APM_AUTO_CONFIGURE=false
-export export SW_APM_SERVICE_KEY=<api-token>:<service-name>
+export SW_APM_SERVICE_KEY='<api-token>:<service-name>'
 ```
 
 ```ruby
