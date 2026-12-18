@@ -33,7 +33,7 @@ module SolarWindsAPM
       return unless document
 
       expand_node(document)
-      class_loader = Psych::ClassLoader::Restricted.new([], [])
+      class_loader = Psych::ClassLoader::Restricted.new(%w[Date Time], [])
       Psych::Visitors::ToRuby.new(Psych::ScalarScanner.new(class_loader), class_loader).accept(document)
     end
 
