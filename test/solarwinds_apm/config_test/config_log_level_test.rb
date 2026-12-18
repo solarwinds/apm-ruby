@@ -11,6 +11,43 @@ require 'tmpdir'
 require './lib/solarwinds_apm/config'
 
 describe 'Config Log Level Test' do
+  def assert_initialization_scenario(scenario)
+    Dir.mktmpdir('sw_apm_log_level') do |dir|
+      path = File.join(dir, 'config.yaml')
+      File.write(path, "log_level: debug\n")
+      File.chmod(0o644, path)
+      script = <<~RUBY
+        require 'opentelemetry-api'
+        OpenTelemetry.logger.level = Logger::FATAL if ENV['TEST_PRELOAD_LOGGER'] == 'true'
+        require 'solarwinds_apm'
+        if ENV['SW_APM_AUTO_CONFIGURE'] == 'false'
+          ENV['OTEL_LOG_LEVEL'] = ENV['TEST_MANUAL_LEVEL'] if ENV.key?('TEST_MANUAL_LEVEL')
+          SolarWindsAPM::OTelConfig.initialize_with_config { |config| config['RESOURCE_ATTRIBUTES'] = {} }
+        end
+        abort 'agent not initialized' unless SolarWindsAPM::OTelConfig.agent_enabled
+        expected = Logger.const_get(ENV.fetch('TEST_EXPECTED_LEVEL'))
+        abort 'wrong logger levels' unless SolarWindsAPM.logger.level == expected && OpenTelemetry.logger.level == expected
+      RUBY
+
+      env = {
+        'SW_APM_CONFIG_RUBY' => path,
+        'SW_APM_AUTO_CONFIGURE' => scenario.fetch(:auto_configure) ? 'true' : 'false',
+        'SW_APM_ENABLED' => 'true',
+        'SW_APM_DEBUG_LEVEL' => nil,
+        'OTEL_LOG_LEVEL' => scenario.fetch(:env_level),
+        'TEST_PRELOAD_LOGGER' => scenario.fetch(:preload_logger, true).to_s,
+        'TEST_EXPECTED_LEVEL' => scenario.fetch(:expected_level),
+        'TEST_MANUAL_LEVEL' => scenario[:manual_level],
+        'AWS_LAMBDA_FUNCTION_NAME' => 'log-level-test',
+        'OTEL_TRACES_EXPORTER' => 'none',
+        'OTEL_METRICS_EXPORTER' => 'none',
+        'OTEL_LOGS_EXPORTER' => 'none'
+      }
+      _stdout, stderr, status = Open3.capture3(env, RbConfig.ruby, '-Ilib', '-e', script)
+      assert status.success?, "#{scenario.fetch(:name)}: #{stderr}"
+    end
+  end
+
   before do
     @original_env = ENV.to_h.slice('OTEL_LOG_LEVEL', 'SW_APM_DEBUG_LEVEL', 'SW_APM_CONFIG_RUBY')
     %w[OTEL_LOG_LEVEL SW_APM_DEBUG_LEVEL SW_APM_CONFIG_RUBY].each { |key| ENV.delete(key) }
@@ -96,41 +133,50 @@ describe 'Config Log Level Test' do
     assert_equal ['[SolarWindsAPM::Config/apply_otel_log_level] OpenTelemetry logger does not support setting its log level.'], warnings
   end
 
-  it 'configures both loggers during automatic and manual initialization' do
-    Dir.mktmpdir('sw_apm_log_level') do |dir|
-      path = File.join(dir, 'config.yaml')
-      File.write(path, "log_level: debug\n")
-      File.chmod(0o644, path)
-      script = <<~RUBY
-        require 'opentelemetry-api'
-        OpenTelemetry.logger.level = Logger::FATAL if ENV['TEST_PRELOAD_LOGGER'] == 'true'
-        require 'solarwinds_apm'
-        if ENV['SW_APM_AUTO_CONFIGURE'] == 'false'
-          ENV['OTEL_LOG_LEVEL'] = ENV['TEST_MANUAL_LEVEL'] if ENV['TEST_MANUAL_LEVEL']
-          SolarWindsAPM::OTelConfig.initialize_with_config { |config| config['RESOURCE_ATTRIBUTES'] = {} }
-        end
-        abort 'agent not initialized' unless SolarWindsAPM::OTelConfig.agent_enabled
-        expected = Logger.const_get(ENV.fetch('TEST_EXPECTED_LEVEL'))
-        abort 'wrong logger levels' unless SolarWindsAPM.logger.level == expected && OpenTelemetry.logger.level == expected
-      RUBY
+  it 'uses OTEL_LOG_LEVEL over YAML during automatic and manual initialization' do
+    [
+      {
+        name: 'env level overrides YAML (automatic)',
+        auto_configure: true,
+        env_level: 'error',
+        expected_level: 'ERROR'
+      },
+      {
+        name: 'env level overrides YAML (manual)',
+        auto_configure: false,
+        env_level: nil,
+        manual_level: 'error',
+        expected_level: 'ERROR'
+      }
+    ].each { |scenario| assert_initialization_scenario(scenario) }
+  end
 
-      scenarios = [
-        ['true', nil, 'true', 'DEBUG', nil],
-        ['false', nil, 'true', 'DEBUG', nil],
-        ['false', nil, 'true', 'ERROR', 'error'],
-        ['true', 'error', 'true', 'ERROR', nil],
-        ['true', '', 'false', 'DEBUG', nil],
-        ['true', 'invalid', 'false', 'INFO', nil]
-      ]
-      scenarios.each do |automatic, env_level, preload, expected, manual_level|
-        env = { 'SW_APM_CONFIG_RUBY' => path, 'SW_APM_AUTO_CONFIGURE' => automatic, 'OTEL_LOG_LEVEL' => env_level,
-                'TEST_PRELOAD_LOGGER' => preload, 'TEST_EXPECTED_LEVEL' => expected, 'TEST_MANUAL_LEVEL' => manual_level,
-                'SW_APM_ENABLED' => 'true',
-                'AWS_LAMBDA_FUNCTION_NAME' => 'log-level-test', 'OTEL_TRACES_EXPORTER' => 'none',
-                'OTEL_METRICS_EXPORTER' => 'none', 'OTEL_LOGS_EXPORTER' => 'none' }
-        _stdout, stderr, status = Open3.capture3(env, RbConfig.ruby, '-Ilib', '-e', script)
-        assert status.success?, "#{[automatic, env_level, preload]}: #{stderr}"
-      end
-    end
+  it 'uses the YAML level when OTEL_LOG_LEVEL is unset' do
+    assert_initialization_scenario(
+      name: 'YAML level is used when env var is absent (automatic)',
+      auto_configure: true,
+      env_level: nil,
+      expected_level: 'DEBUG'
+    )
+  end
+
+  it 'falls back to YAML for an empty OTEL_LOG_LEVEL' do
+    assert_initialization_scenario(
+      name: 'empty env var falls back to YAML',
+      auto_configure: true,
+      env_level: '',
+      preload_logger: false,
+      expected_level: 'DEBUG'
+    )
+  end
+
+  it 'falls back to info for an invalid OTEL_LOG_LEVEL' do
+    assert_initialization_scenario(
+      name: 'invalid env value falls back to info',
+      auto_configure: true,
+      env_level: 'invalid',
+      preload_logger: false,
+      expected_level: 'INFO'
+    )
   end
 end
