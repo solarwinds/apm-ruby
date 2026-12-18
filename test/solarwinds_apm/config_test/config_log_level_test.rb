@@ -38,7 +38,6 @@ describe 'Config Log Level Test' do
         'TEST_PRELOAD_LOGGER' => scenario.fetch(:preload_logger, true).to_s,
         'TEST_EXPECTED_LEVEL' => scenario.fetch(:expected_level),
         'TEST_MANUAL_LEVEL' => scenario[:manual_level],
-        'AWS_LAMBDA_FUNCTION_NAME' => 'log-level-test',
         'OTEL_TRACES_EXPORTER' => 'none',
         'OTEL_METRICS_EXPORTER' => 'none',
         'OTEL_LOGS_EXPORTER' => 'none'
