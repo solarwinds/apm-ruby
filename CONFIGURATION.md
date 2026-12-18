@@ -29,8 +29,8 @@ require 'solarwinds_apm'
 Configuration can be set in multiple ways with the following precedence order (highest to lowest):
 
 1. **Environment Variables** - Highest priority, for the settings that have one (see the [Configuration Reference](#configuration-reference))
-2. **Programmatic Configuration** - Set in Ruby code
-3. **Configuration File** - The file set by `SW_APM_CONFIG_RUBY`
+2. **Programmatic Configuration** - Configure OpenTelemetry instrumentations in Ruby code
+3. **Configuration File** - The YAML file set by `SW_APM_CONFIG_RUBY`
 4. **Default Values** - Built-in defaults, applied only when a setting isn't set by any of the above
 
 ## Environment Variables
@@ -48,12 +48,20 @@ Environment variables are the most flexible way to configure the SolarWinds APM 
 | Variable | Description | Default | Example |
 |----------|-------------|---------|---------|
 | `SW_APM_ENABLED` | Enable/disable the entire library | `true` | `false` |
-| `SW_APM_DEBUG_LEVEL` | Logging verbosity (-1 to 6) | `3` | `5` |
 | `SW_APM_COLLECTOR` | Collector endpoint override | `apm.collector.na-01.cloud.solarwinds.com:443` | `apm.collector.eu-01.cloud.solarwinds.com:443` |
 
 For more configuration options see [Configuration Reference](#configuration-reference).
 
 ### OpenTelemetry Integration
+
+#### Log Level
+
+> [!IMPORTANT]
+> Starting with version 8.0.0, the `SW_APM_DEBUG_LEVEL` environment variable (`:debug_level` config key) is no longer supported. Use the `OTEL_LOG_LEVEL` environment variable or the YAML `log_level` property instead.
+
+`OTEL_LOG_LEVEL` sets the log level for both the OpenTelemetry SDK and SolarWinds APM Ruby. Supported values are `debug`, `info`, `warn`, `error`, and `fatal` (default: `info`). The YAML `log_level` property provides the same setting; a non-empty `OTEL_LOG_LEVEL` takes precedence. Invalid values produce a warning and use `info`.
+
+Custom OpenTelemetry loggers must support `level=` for this setting to control their level.
 
 #### Exporters
 
@@ -132,23 +140,19 @@ The [Logger instrumentation](https://github.com/open-telemetry/opentelemetry-rub
 
 ## Programmatic Configuration
 
-For advanced use cases, you can configure OpenTelemetry instrumentation libraries programmatically using the `SolarWindsAPM::OTelConfig.initialize_with_config` block.
-
-### Prerequisites
+OpenTelemetry instrumentation libraries can also be programmatically configured using the `SolarWindsAPM::OTelConfig.initialize_with_config` block.
 
 > [!IMPORTANT]
-> Programmatic configuration requires disabling auto-configuration:
+> Programmatic configuration requires disabling auto-configuration: `export SW_APM_AUTO_CONFIGURE=false`
+
+Below is an example that sets the service key and disables auto-configuration via environment variables, then programmatically disables Dalli instrumentation and sets the Rack instrumentation to capture certain headers as Span attributes:
 
 ```bash
 export SW_APM_AUTO_CONFIGURE=false
+export SW_APM_SERVICE_KEY='<api-token>:<service-name>'
 ```
 
-### Basic Example
-
-Below is an example that disables Dalli instrumentation and sets the Rack instrumentation to capture certain headers as Span attributes:
-
 ```ruby
-# note auto-configure must be disabled, e.g. export SW_APM_AUTO_CONFIGURE=false
 require 'solarwinds_apm'
 SolarWindsAPM::OTelConfig.initialize_with_config do |config|
   config["OpenTelemetry::Instrumentation::Dalli"] = {:enabled => false}
@@ -156,7 +160,7 @@ SolarWindsAPM::OTelConfig.initialize_with_config do |config|
 end
 ```
 
-Advanced Configuration
+An example of more advanced instrumentation configuration:
 
 ```ruby
 SolarWindsAPM::OTelConfig.initialize_with_config do |config|
@@ -185,33 +189,61 @@ end
 
 ## Configuration File
 
-The configuration file should be Ruby code that sets key/values in the hash exposed by `SolarWindsAPM::Config`. See the [Configuration Reference](#configuration-reference) section for the supported values.
-
-Create the configuration file anywhere (for example `/etc/solarwinds_apm/config.rb`) and set `SW_APM_CONFIG_RUBY` to its **absolute** path. This applies to all applications, including Rails applications:
-
-```ruby
-# /etc/solarwinds_apm/config.rb
-SolarWindsAPM::Config[:service_key] = 'your-token:your-service'
-SolarWindsAPM::Config[:debug_level] = 3
-SolarWindsAPM::Config[:tag_sql] = true
-```
-
-```bash
-export SW_APM_CONFIG_RUBY=/etc/solarwinds_apm/config.rb
-```
-
 > [!IMPORTANT]
 > Starting with version 8.0.0, the configuration file is no longer auto-discovered, and support for any programmatic setting in a Rails initializer (including the one created by `rails generate solarwinds_apm:install`) has been removed. Use environment variables or `SW_APM_CONFIG_RUBY` instead.
 
+The configuration file is a YAML file with the `.yaml` or `.yml` extension. Create it anywhere (for example `/etc/solarwinds_apm/config.yaml`), ensure the file and its parent directories are not world-writable, and set `SW_APM_CONFIG_RUBY` to its **absolute** path. This applies to all applications, including Rails:
+
+```yaml
+# /etc/solarwinds_apm/config.yaml
+tracer_provider:
+  sampler:
+    swo_http:
+      service_key: ${SW_APM_SERVICE_KEY}
+```
+
+```bash
+export SW_APM_CONFIG_RUBY=/etc/solarwinds_apm/config.yaml
+```
+
+The YAML structure is based on [OpenTelemetry declarative configuration](https://github.com/open-telemetry/opentelemetry-configuration) to set the foundation for adoption. For now, APM Ruby only uses the YAML paths listed in the [Configuration Reference](#configuration-reference) and `log_level` described under [OpenTelemetry Integration](#opentelemetry-integration); everything else is ignored. The sample file [examples/solarwinds_apm.yaml](examples/solarwinds_apm.yaml) provides additional examples.
+
+### Environment Variable Substitution
+
+Values in the YAML file can reference environment variables, following the [OpenTelemetry configuration data model](https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/configuration/data-model.md#environment-variable-substitution):
+
+```yaml
+log_level: ${LOG_LEVEL:-info}
+tracer_provider:
+  sampler:
+    swo_http:
+      service_key: ${SW_APM_SERVICE_KEY}
+      collector: ${env:COLLECTOR_HOST:-apm.collector.na-01.cloud.solarwinds.com}
+      tracing_enabled: ${TRACING_ENABLED:-true}
+```
+
+> [!TIP]
+> Write references in block style, as in the example above. In flow style (`{ ... }` or `[ ... ]`), the `}` of an unquoted reference ends the collection and the file fails to load. Quote the reference instead, e.g. `{ level: "${LOG_LEVEL:-info}" }`, keeping in mind that quoted values are strings.
+
+| Reference | Result |
+| --------- | ------ |
+| `${NAME}` or `${env:NAME}` | Value of the environment variable `NAME`, or an empty value (`null`) if it is not set |
+| `${NAME:-default}` | `default` when `NAME` is not set or empty |
+| `$$` | A literal `$`, e.g. `$${NAME}` results in `${NAME}` |
+
+- Only values are expanded, mapping keys are not.
+- The type of an unquoted value is determined after the expansion, e.g. `${TRACING_ENABLED:-true}` is the boolean `true`. Quote the reference to keep it a string, e.g. `"${PORT}"`.
+- A setting that expands to an empty value, e.g. `${NAME}` when `NAME` is not set, is not applied, and the setting keeps its default or current value.
+- The value of an environment variable is used as-is: it is never parsed as YAML structure, and references inside it are not expanded.
+- An invalid reference, e.g. `${NAME:?error}`, is an error: a warning is logged and no configuration from the file is applied.
+- Environment variables read by APM Ruby, such as `SW_APM_SERVICE_KEY` or `SW_APM_COLLECTOR`, still take precedence over the file, whether or not the file references them.
+
 ### Config File Security
 
-Config files are executed as Ruby code with the application's privileges. On POSIX systems (Linux, macOS), APM Ruby resolves symlinks in the path set by `SW_APM_CONFIG_RUBY`, then refuses to load the file, and logs a warning naming the reason, if:
+On POSIX systems (Linux, macOS), APM Ruby resolves symlinks in the path set by `SW_APM_CONFIG_RUBY`, then refuses to load the file, and logs a warning naming the reason, if:
 
 - the file is world-writable, or
 - any directory in the resolved path, up to `/`, is world-writable without the sticky bit.
-
-> [!NOTE]
-> File permissions are only checked on POSIX systems.
 
 #### Containers (Docker and Kubernetes)
 
@@ -224,11 +256,11 @@ spec:
       image: my-app:latest
       env:
         - name: SW_APM_CONFIG_RUBY
-          value: /etc/solarwinds_apm/config.rb
+          value: /etc/solarwinds_apm/config.yaml
       volumeMounts:
         - name: solarwinds-apm-config
-          mountPath: /etc/solarwinds_apm/config.rb
-          subPath: config.rb
+          mountPath: /etc/solarwinds_apm/config.yaml
+          subPath: config.yaml
   volumes:
     - name: solarwinds-apm-config
       configMap:
@@ -262,6 +294,23 @@ SolarWindsAPM::Config[:transaction_settings] = [
 ]
 ```
 
+The same settings in a [YAML configuration file](#configuration-file):
+
+```yaml
+tracer_provider:
+  sampler:
+    swo_http:
+      transaction_settings:
+        - regex: '/(?i)\.(css|js|png|jpg|gif|ico|woff2?)$/'
+          tracing: disabled
+        - regex: '/\/health|\/status|\/ping/'
+          tracing: disabled
+        - regex: '/CONSUMER:.*process/'  # Background job patterns
+          tracing: disabled
+```
+
+The slashes enclosing a `regex` value are delimiters and not part of the pattern. There is no equivalent of `opts`, use inline options such as `(?i)` instead.
+
 ### SQL Query Tagging
 
 Append trace context to database queries as SQL comments for correlation between traces and database logs.
@@ -269,6 +318,8 @@ Append trace context to database queries as SQL comments for correlation between
 ```bash
 export SW_APM_TAG_SQL=true        # Enable SQL tagging
 ```
+
+It can also be enabled with `sql_tag` in a [YAML configuration file](#configuration-file).
 
 Output:
 
@@ -295,6 +346,8 @@ Include trace context in your application logs for better correlation:
 ```ruby
 SolarWindsAPM::Config[:log_traceId] = :traced
 ```
+
+Or set `log_traceId` in a [YAML configuration file](#configuration-file).
 
 This adds trace and span IDs to log entries when using supported logging frameworks. See also [Exporting Application Logs](#exporting-application-logs) on how to send logs to SolarWinds Observability.
 
@@ -338,40 +391,30 @@ export SW_APM_TRANSACTION_NAME=my-lambda-function
 
 ## Configuration Reference
 
-| Environment Variable | Config File Key | Description | Default |
-| -------------------- | --------------- | ----------- | ------- |
-| `SW_APM_AUTO_CONFIGURE` | N/A  | By default the library is configured to work out-of-the-box with all automatic instrumentation libraries enabled. Set this to `false` to custom initialize the library with configuration options for instrumentation, see [Programmatic Configuration](#programmatic-configuration) for details. | `true` |
-| `SW_APM_COLLECTOR` | N/A | Override the default collector endpoint to which the library connects and exports data. It should be defined using the format host:port. | `apm.collector.na-01.cloud.solarwinds.com:443` |
-| `SW_APM_CONFIG_RUBY` | N/A | Absolute path of the configuration file. Relative paths and directories are rejected. | None |
-| `SW_APM_DEBUG_LEVEL` | `:debug_level` | Set the library's logging level, valid values are -1 through 6 (least to most verbose). <br> Setting -1 disables logging from the library. | 3 |
-| `SW_APM_ENABLED` | N/A | Enable/disable the library, setting `false` is an alternative to uninstalling `solarwinds_apm` since it will prevent the library from loading. | `true` |
-| `SW_APM_SERVICE_KEY` | `:service_key` | API token and service name in the form of `token:service_name`, **required**. | None |
-| `SW_APM_TAG_SQL` | `:tag_sql` | Enable/disable injecting trace context into supported SQL statements. Set to boolean true or (or string `true` in env var) to enable, see [Tag Query with Trace Context](#sql-query-tagging) for details.| `false` |
-| `SW_APM_TRIGGER_TRACING_MODE` | `:trigger_tracing_mode` | Enable/disable trigger tracing for the service.  Setting to `disabled` may impact DEM visibility into the service. | `enabled` |
-| `SW_APM_LAMBDA_PRELOAD_DEPS` | N/A | This option only takes effect in the AWS Lambda runtime. Set to `false` to disable the attempt to preload function dependencies and install instrumentations. | `true` |
-| `SW_APM_TRANSACTION_NAME` | N/A | Customize the transaction name for all traces, typically used to target specific instrumented lambda functions. _Precedence order_: custom SDK > `SW_APM_TRANSACTION_NAME` > automatic naming | None |
-| N/A | `:log_traceId` | Configure the insertion of trace context into application logs, setting `:traced` would include the available context fields such as trace_id, span_id into log messages. | `:never` |
-| N/A | `:tracing_mode` | Enable/disable the tracing mode for this service, setting `:disabled` would suppress all trace spans and metrics. | `:enabled` |
-| N/A | `:transaction_settings` | Configure tracing mode per transaction, aka transaction filtering. See [Transaction Filtering](#transaction-filtering) for details.| None |
+This table lists SolarWinds settings. A dash means that the configuration method does not support that setting. The Ruby keys identify settings used in configuration files before version 8.0; they do not imply that Ruby configuration files are supported in version 8.0.
 
-### Debug Levels
+For OpenTelemetry environment variables, see [OpenTelemetry Integration](#opentelemetry-integration). See [Configuration Precedence](#configuration-precedence) for how settings are applied.
 
-| Level | Description |
-|-------|-------------|
-| `-1` | Logging disabled |
-| `0` | Fatal errors only |
-| `1` | Errors |
-| `2` | Warnings |
-| `3` | Info (default) |
-| `4` | Debug |
-| `5` | Verbose |
-| `6` | Maximum verbosity |
+| Environment variable | YAML path | Ruby config file key (pre-8.0) | Description / values | Default |
+| -------------------- | --------- | ------------------------------ | -------------------- | ------- |
+| `SW_APM_AUTO_CONFIGURE` | — | — | Set to `false` to initialize instrumentation manually; see [Programmatic Configuration](#programmatic-configuration). | `true` |
+| `SW_APM_COLLECTOR` | `tracer_provider.sampler.swo_http.collector` | — | Collector host, optionally with a port. | `apm.collector.na-01.cloud.solarwinds.com:443` |
+| `SW_APM_CONFIG_RUBY` | — | — | Absolute path to a [YAML configuration file](#configuration-file) (`.yaml` or `.yml`). Relative paths and directories are rejected. | None |
+| `SW_APM_ENABLED` | — | — | Set to `false` to prevent the library from loading. | `true` |
+| `SW_APM_SERVICE_KEY` | `tracer_provider.sampler.swo_http.service_key` | `:service_key` | API token and service name as `token:service_name`; required. | None |
+| `SW_APM_TAG_SQL` | `instrumentation/development.ruby.swo_db.sql_tag` | `:tag_sql` | Enable SQL trace-context tagging: `true` or `false`. See [SQL Query Tagging](#sql-query-tagging). | `false` |
+| `SW_APM_TRIGGER_TRACING_MODE` | `tracer_provider.sampler.swo_http.trigger_tracing_enabled` | `:trigger_tracing_mode` | Enable trigger tracing: environment variable `enabled` or `disabled`; YAML `true` or `false`. Disabling it may impact DEM visibility. | `enabled` / `true` |
+| `SW_APM_LAMBDA_PRELOAD_DEPS` | — | — | In AWS Lambda, set to `false` to disable dependency preloading and instrumentation installation. | `true` |
+| `SW_APM_TRANSACTION_NAME` | — | — | Customize transaction names, typically for Lambda. Precedence: custom SDK > environment variable > automatic naming. | None |
+| — | `instrumentation/development.ruby.swo_logger.log_traceId` | `:log_traceId` | Include trace context in application logs: `never`, `sampled`, `traced`, or `always`. YAML `true` means `traced`; `false` means `never`. | `never` |
+| — | `tracer_provider.sampler.swo_http.tracing_enabled` | `:tracing_mode` | Enable tracing and metrics: YAML `true` or `false`. | `true` |
+| — | `tracer_provider.sampler.swo_http.transaction_settings` | `:transaction_settings` | List of `regex` and `tracing` (`enabled` or `disabled`); see [Transaction Filtering](#transaction-filtering). | None |
 
 ## Troubleshooting
 
 ### Log Analysis
 
-Enable debug logging and look for:
+Enable [debug logging](#log-level) and look for:
 
 - Service key validation
 - Collector connection status
@@ -380,8 +423,6 @@ Enable debug logging and look for:
 
 ```bash
 # Enable detailed logging
-export SW_APM_DEBUG_LEVEL=5
-# Or use otel debug level
 export OTEL_LOG_LEVEL=debug
 ```
 

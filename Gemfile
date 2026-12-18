@@ -10,6 +10,7 @@ group :development, :test do
   else
     gem 'ffi'
   end
+  gem 'syslog', '>= 0.4.0'
   gem 'benchmark-ips', '>= 2.7.2'
   gem 'bson'
   gem 'byebug', '>= 8.0.0'

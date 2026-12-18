@@ -50,9 +50,10 @@ module SolarWindsAPM
     end
 
     def resolve_tracing_mode(config)
-      return unless config.key?(:tracing_mode) && !config[:tracing_mode].nil?
-
-      config[:tracing_mode] ? TracingMode::ALWAYS : TracingMode::NEVER
+      case config[:tracing_mode]
+      when :enabled then TracingMode::ALWAYS
+      when :disabled then TracingMode::NEVER
+      end
     end
 
     def local_settings(params)

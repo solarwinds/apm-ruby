@@ -3,15 +3,7 @@
 # Copyright (c) 2016 SolarWinds, LLC.
 # All rights reserved.
 
-require 'simplecov'
-require 'simplecov-cobertura'
-SimpleCov.start do
-  formatter SimpleCov::Formatter::MultiFormatter.new([
-                                                       SimpleCov::Formatter::HTMLFormatter,
-                                                       SimpleCov::Formatter::CoberturaFormatter
-                                                     ])
-end
-SimpleCov.command_name ENV.fetch('SIMPLECOV_COMMAND_NAME', 'minitest')
+require_relative 'simplecov_helper'
 
 require 'minitest/autorun'
 require 'minitest/spec'
