@@ -59,7 +59,7 @@ end
 
 ### Constants
 - Use SCREAMING_SNAKE_CASE: `SAMPLE_RATE_ATTRIBUTE`, `OTEL_SAMPLING_DECISION`
-- Freeze constant collections: `SW_LOG_LEVEL_MAPPING.freeze`, `EXEC_ISH_METHODS.freeze`
+- Freeze constant collections: `LOG_LEVELS.freeze`, `EXEC_ISH_METHODS.freeze`
 - Group related constants at the top of the class or module
 
 ### Modules and Classes
@@ -162,7 +162,7 @@ if ENV.fetch('SW_APM_ENABLED', 'true') == 'false'
   # handle disabled case
 end
 
-log_level = (ENV['SW_APM_DEBUG_LEVEL'] || SolarWindsAPM::Config[:debug_level] || 3).to_i
+service_key = ENV['SW_APM_SERVICE_KEY'] || SolarWindsAPM::Config[:service_key]
 ```
 
 ## String Handling
@@ -177,7 +177,7 @@ log_level = (ENV['SW_APM_DEBUG_LEVEL'] || SolarWindsAPM::Config[:debug_level] ||
 
 - Use symbols for hash keys: `{ key: value }` or `{ :key => value }`
 - Access config hashes with symbols: `SolarWindsAPM::Config[:key]`
-- Use `Hash#dig` for safe nested access: `SW_LOG_LEVEL_MAPPING.dig(level, :stdlib)`
+- Use `Hash#dig` for safe nested access: `settings.dig(:sampler, :rate)`
 - Use `Hash#fetch` with defaults: `hash.fetch(:key, default_value)`
 
 ## Ruby Idioms and Best Practices

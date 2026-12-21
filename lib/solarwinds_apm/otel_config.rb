@@ -23,6 +23,7 @@ module SolarWindsAPM
     def self.initialize
       return unless defined?(::OpenTelemetry::SDK::Configurator)
 
+      SolarWindsAPM::Config.set_log_level
       is_lambda = SolarWindsAPM::Utils.determine_lambda
 
       # add response propagator to rack instrumentation
@@ -65,12 +66,6 @@ module SolarWindsAPM
 
       # set delta temporality
       ENV['OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE'] = 'delta' if ENV['OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE'].to_s.empty?
-
-      # log level
-      if ENV['OTEL_LOG_LEVEL'].to_s.empty?
-        log_level = (ENV['SW_APM_DEBUG_LEVEL'] || SolarWindsAPM::Config[:debug_level] || 3).to_i
-        ENV['OTEL_LOG_LEVEL'] = SolarWindsAPM::Config::SW_LOG_LEVEL_MAPPING.dig(log_level, :otel)
-      end
 
       # disable log bridge by default
       ENV['OTEL_RUBY_INSTRUMENTATION_LOGGER_ENABLED'] = 'false' unless %w[true false].include?(ENV['OTEL_RUBY_INSTRUMENTATION_LOGGER_ENABLED'].to_s)

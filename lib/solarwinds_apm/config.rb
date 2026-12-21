@@ -7,7 +7,9 @@
 # Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
 
 require 'set'
+require 'opentelemetry-api'
 require_relative 'support/posix_permission_check'
+require_relative 'support/yaml_env_substitution'
 
 module SolarWindsAPM
   ##
@@ -17,14 +19,16 @@ module SolarWindsAPM
   # Use SolarWindsAPM::Config.show to view the entire nested hash.
   #
   module Config
-    SW_LOG_LEVEL_MAPPING = { -1 => { stdlib: ::Logger::FATAL, otel: 'fatal' },
-                             0 => { stdlib: ::Logger::FATAL, otel: 'fatal' },
-                             1 => { stdlib: ::Logger::ERROR, otel: 'error' },
-                             2 => { stdlib: ::Logger::WARN, otel: 'warn' },
-                             3 => { stdlib: ::Logger::INFO, otel: 'info' },
-                             4 => { stdlib: ::Logger::DEBUG, otel: 'debug' },
-                             5 => { stdlib: ::Logger::DEBUG, otel: 'debug' },
-                             6 => { stdlib: ::Logger::DEBUG, otel: 'debug' } }.freeze
+    LOG_LEVELS = { 'fatal' => ::Logger::FATAL, 'error' => ::Logger::ERROR, 'warn' => ::Logger::WARN,
+                   'info' => ::Logger::INFO, 'debug' => ::Logger::DEBUG }.freeze
+
+    # Nodes of the YAML config file that are used, all others are ignored
+    YAML_NODES = [%w[tracer_provider sampler swo_http],
+                  %w[log_level],
+                  %w[instrumentation/development ruby swo_db sql_tag],
+                  %w[instrumentation/development ruby swo_logger log_traceId]].freeze
+
+    YAML_FILE_EXTENSIONS = %w[.yaml .yml].freeze
 
     @@config = {}
 
@@ -33,37 +37,108 @@ module SolarWindsAPM
     ##
     # load_config_file
     #
-    # Loads the Ruby config file set by ENV['SW_APM_CONFIG_RUBY'], if any.
+    # Loads the YAML config file set by ENV['SW_APM_CONFIG_RUBY'], if any.
     # Config will be used in OboeInitOptions but ENV variable has higher priority
     #   e.g. ENV['SW_APM_SERVICE_KEY'] || SolarWindsAPM::Config[:service_key]
     #
-    # ENV['SW_APM_CONFIG_RUBY'] must be the absolute path of the config file. If it is relative or can't be found,
-    # no other location is probed (fail closed). The file is checked with SolarWindsAPM::PosixPermissionCheck.checked_realpath,
+    # ENV['SW_APM_CONFIG_RUBY'] must be the absolute path of a YAML (.yaml or .yml) config file.
+    # If it is relative or can't be found, no other location is probed (fail closed).
+    # The file is checked with SolarWindsAPM::PosixPermissionCheck.checked_realpath,
     # and its validated real path is what gets loaded.
     #
     def self.load_config_file
+      @yaml_log_level = nil
       env_path = ENV.fetch('SW_APM_CONFIG_RUBY', '').strip
       if env_path.empty?
-        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Set SW_APM_CONFIG_RUBY to its absolute path to load it. Legacy file #{LEGACY_CONFIG_FILE} is no longer loaded." } if File.file?(File.join(Dir.pwd, LEGACY_CONFIG_FILE))
-      elsif !File.absolute_path?(env_path)
-        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] SW_APM_CONFIG_RUBY must be the absolute path of the configuration file (current setting is #{env_path}). No configuration file will be loaded." }
-      elsif !File.file?(env_path)
-        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Could not find the configuration file set by the SW_APM_CONFIG_RUBY environment variable: #{env_path}. No configuration file will be loaded." }
+        warn_legacy_config_file
       else
-        config_file = SolarWindsAPM::PosixPermissionCheck.checked_realpath(env_path)
-        load(config_file) if config_file
+        config_file = config_file_from_env(env_path)
+        load_yaml_config(config_file) if config_file
       end
 
-      set_log_level # sets SolarWindsAPM::Config[:debug_level], SolarWindsAPM.logger.level
+      set_log_level
+    end
+
+    def self.warn_legacy_config_file
+      return unless File.file?(File.join(Dir.pwd, LEGACY_CONFIG_FILE))
+
+      SolarWindsAPM.logger.warn { "[#{name}/load_config_file] Set SW_APM_CONFIG_RUBY to the absolute path of a YAML file to load it. Legacy file #{LEGACY_CONFIG_FILE} is no longer loaded." }
+    end
+    private_class_method :warn_legacy_config_file
+
+    def self.config_file_from_env(env_path)
+      unless File.absolute_path?(env_path)
+        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] SW_APM_CONFIG_RUBY must be the absolute path of the configuration file (current setting is #{env_path}). No configuration file will be loaded." }
+        return
+      end
+
+      unless File.file?(env_path)
+        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Could not find the configuration file set by the SW_APM_CONFIG_RUBY environment variable: #{env_path}. No configuration file will be loaded." }
+        return
+      end
+
+      unless YAML_FILE_EXTENSIONS.include?(File.extname(env_path).downcase)
+        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] The configuration file must be a YAML file with the #{YAML_FILE_EXTENSIONS.join(' or ')} extension: #{env_path}. No configuration is applied." }
+        return
+      end
+
+      SolarWindsAPM::PosixPermissionCheck.checked_realpath(env_path)
+    end
+
+    ##
+    # load_yaml_config
+    #
+    # Reads a YAML config file, expands its environment variable references (e.g. ${SW_APM_SERVICE_KEY})
+    # and applies the settings of YAML_NODES.
+    #
+    def self.load_yaml_config(config_file)
+      data  = SolarWindsAPM::YamlEnvSubstitution.safe_load(File.read(config_file, encoding: 'UTF-8'))
+      nodes = data.is_a?(Hash) ? YAML_NODES.map { |path| data.dig(*path) } : []
+
+      if nodes.compact.empty?
+        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] No supported settings found in #{config_file}. No configuration is applied." }
+        return
+      end
+
+      sampler, log_level, sql_tag, log_trace_id = nodes
+      apply_sampler_config(sampler) unless sampler.nil?
+      @yaml_log_level = log_level unless log_level.nil?
+      self[:tag_sql]     = sql_tag unless sql_tag.nil?
+      self[:log_traceId] = { true => :traced, false => :never }.fetch(log_trace_id) { log_trace_id.to_s.to_sym } unless log_trace_id.nil?
+    rescue StandardError => e
+      # Only log messages known not to quote the file content, which may contain the service key
+      reason = e.class
+      SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Failed to load #{config_file} as YAML: #{reason}. No configuration is applied." }
     end
 
     def self.set_log_level
-      log_level = (ENV['SW_APM_DEBUG_LEVEL'] || SolarWindsAPM::Config[:debug_level] || 3).to_i
+      env_level = ENV.fetch('OTEL_LOG_LEVEL', '')
+      raw_level = env_level.empty? ? @yaml_log_level : env_level
+      log_level = raw_level.nil? ? 'info' : raw_level.to_s.downcase
+      unless LOG_LEVELS.key?(log_level)
+        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Log level must be #{LOG_LEVELS.keys.join('/')}. Using info." }
+        log_level = 'info'
+      end
 
-      SolarWindsAPM.logger = ::Logger.new(nil) if log_level == -1
-
-      SolarWindsAPM.logger.level = SW_LOG_LEVEL_MAPPING.dig(log_level, :stdlib) || ::Logger::INFO # default log level info
+      SolarWindsAPM.logger.level = LOG_LEVELS.fetch(log_level)
+      apply_otel_log_level(log_level)
     end
+
+    def self.apply_otel_log_level(log_level)
+      # OpenTelemetry reads OTEL_LOG_LEVEL only when creating its logger, which may already exist.
+      # Declarative configuration can replace this when it applies log_level to existing loggers.
+      original_env = ENV.fetch('OTEL_LOG_LEVEL', nil)
+      ENV['OTEL_LOG_LEVEL'] = log_level
+      otel_logger = ::OpenTelemetry.logger
+      if otel_logger.respond_to?(:level=)
+        otel_logger.level = LOG_LEVELS.fetch(log_level)
+      else
+        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] OpenTelemetry logger does not support setting its log level." }
+      end
+    ensure
+      ENV['OTEL_LOG_LEVEL'] = original_env
+    end
+    private_class_method :apply_otel_log_level
 
     # e.g. enable_disable_config('STRING', :key, value, false, bool: true)
     def self.enable_disable_config(env_var, key, value, default, bool: false)
@@ -110,12 +185,14 @@ module SolarWindsAPM
     #
     # print configurations one per line
     # to create an output similar to the content of the config file
+    # The service key holds the API token, so its value is never logged
     #
     def self.print_config
       SolarWindsAPM.logger.debug { "[#{name}/#{__method__}] General configurations list blow:" }
       @@config.each do |k, v|
+        value = k == :service_key && !v.to_s.empty? ? '[REDACTED]' : v.inspect
         SolarWindsAPM.logger.debug do
-          "[#{name}/#{__method__}] Config Key/Value: #{k}, #{v.inspect}"
+          "[#{name}/#{__method__}] Config Key/Value: #{k}, #{value}"
         end
       end
       nil
@@ -125,7 +202,7 @@ module SolarWindsAPM
     # initialize
     #
     # Initializer method to reset the configuration, then apply the SW_APM_CONFIG_RUBY config file.
-    # Default values are applied where each setting is read, e.g. (ENV['SW_APM_DEBUG_LEVEL'] || Config[:debug_level] || 3)
+    # Default values are applied where each setting is read.
     # This will be called when require 'solarwinds_apm/config' happen
     #
     def self.initialize
@@ -182,6 +259,32 @@ module SolarWindsAPM
     end
 
     ####### Below are private methods are not customer facing #######
+
+    # Maps the swo_http sampler settings to the keys used by the Ruby config file
+    def self.apply_sampler_config(sampler)
+      modes = { true => :enabled, false => :disabled }
+      service_key, collector, tracing, trigger_tracing, transaction_settings =
+        sampler.values_at('service_key', 'collector', 'tracing_enabled', 'trigger_tracing_enabled', 'transaction_settings')
+
+      self[:service_key]          = service_key.to_s unless service_key.nil?
+      self[:tracing_mode]         = modes.fetch(tracing, tracing) unless tracing.nil?
+      self[:trigger_tracing_mode] = modes.fetch(trigger_tracing, trigger_tracing) unless trigger_tracing.nil?
+      self[:transaction_settings] = map_transaction_settings(transaction_settings) unless transaction_settings.nil?
+
+      # The collector has no config key, it is only read from the environment variable
+      ENV['SW_APM_COLLECTOR'] = collector.to_s if ENV['SW_APM_COLLECTOR'].to_s.empty? && !collector.nil?
+    end
+    private_class_method :apply_sampler_config
+
+    # e.g. { 'tracing' => 'disabled', 'regex' => '/.*health.*/' } to { tracing: :disabled, regexp: '.*health.*' }
+    # The enclosing slashes are regex delimiters, not part of the pattern.
+    def self.map_transaction_settings(settings)
+      Array(settings).grep(Hash).map do |setting|
+        { tracing: setting.fetch('tracing', 'disabled').to_s.to_sym,
+          regexp: setting['regex'].to_s.sub(%r{\A/(.*)/\z}m, '\1') }
+      end
+    end
+    private_class_method :map_transaction_settings
 
     def self.compile_settings(settings)
       if !settings.is_a?(Array) || settings.empty?

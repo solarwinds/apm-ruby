@@ -21,7 +21,8 @@ if [ -n "$RUN_TESTS" ]; then {
   echo "Start Run Unit Test"
   mkdir -p log
   bundle install
-  test/run_tests.sh
+  # RUNNER_DEBUG is set by GitHub Actions when a job is re-run with debug logging enabled
+  test/run_tests.sh ${RUNNER_DEBUG:+--verbose}
   status=$?
   echo "Finished Unit Test"
   exit $status
