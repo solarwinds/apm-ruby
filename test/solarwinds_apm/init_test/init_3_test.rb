@@ -37,6 +37,7 @@ describe 'solarwinds_apm_init_3' do
     assert_equal SolarWindsAPM::API::CurrentTraceInfo, SolarWindsAPM::API.method(:current_trace_info).owner
     refute SolarWindsAPM::API.solarwinds_ready?(0)
     OpenTelemetry.tracer_provider.sampler = OpenTelemetry::SDK::Trace::Samplers::ALWAYS_ON
+    refute SolarWindsAPM::API.solarwinds_ready?(0)
 
     transaction_name_result = nil
     trace_info = nil
