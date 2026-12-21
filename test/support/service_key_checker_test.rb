@@ -32,7 +32,7 @@ describe 'ServiceKeyCheckerTest' do
     !service_key.to_s.empty?
   end
 
-  it 'accepts valid token:service format and rejects malformed service keys' do
+  it 'accepts token-only and token:service keys and rejects keys without a token' do
     ENV['SW_APM_SERVICE_KEY'] = nil
     SolarWindsAPM::Config[:service_key] = nil
 
@@ -45,11 +45,11 @@ describe 'ServiceKeyCheckerTest' do
 
     SolarWindsAPM::Config[:service_key] = 'CWoadXY66FXNd_e5u3nabLZ1KByYZRTi1yWJg2AcD6MHo1AA42UstbipfHfx6Hnl-821ARq'
     service_key_checker = SolarWindsAPM::ServiceKeyChecker.new('ssl', false)
-    _(service_key_ok?(service_key_checker.token)).must_equal false
+    _(service_key_ok?(service_key_checker.token)).must_equal true
 
     SolarWindsAPM::Config[:service_key] = 'CWoadXY66FXNd_e5u3nabLZ1KByYZRTi1yWJg2AcD6MHo1AA42UstbipfHfx6Hnl-821ARq:'
     service_key_checker = SolarWindsAPM::ServiceKeyChecker.new('ssl', false)
-    _(service_key_ok?(service_key_checker.token)).must_equal false
+    _(service_key_ok?(service_key_checker.token)).must_equal true
 
     SolarWindsAPM::Config[:service_key] =
       'CWoadXY66FXNd_e5u3nabLZ1KByYZRTi1yWJg2AcD6MHo1AA42UstbipfHfx6Hnl-821ARq:service'
@@ -59,6 +59,10 @@ describe 'ServiceKeyCheckerTest' do
     SolarWindsAPM::Config[:service_key] = nil
 
     ENV['SW_APM_SERVICE_KEY'] = 'blabla'
+    service_key_checker = SolarWindsAPM::ServiceKeyChecker.new('ssl', false)
+    _(service_key_ok?(service_key_checker.token)).must_equal true
+
+    ENV['SW_APM_SERVICE_KEY'] = ':service'
     service_key_checker = SolarWindsAPM::ServiceKeyChecker.new('ssl', false)
     _(service_key_ok?(service_key_checker.token)).must_equal false
 
@@ -72,11 +76,11 @@ describe 'ServiceKeyCheckerTest' do
 
     ENV['SW_APM_SERVICE_KEY'] = 'CWoadXY66FXNd_e5u3nabLZ1KByYZRTi1yWJg2AcD6MHo1AA42UstbipfHfx6Hnl-821ARq'
     service_key_checker = SolarWindsAPM::ServiceKeyChecker.new('ssl', false)
-    _(service_key_ok?(service_key_checker.token)).must_equal false
+    _(service_key_ok?(service_key_checker.token)).must_equal true
 
     ENV['SW_APM_SERVICE_KEY'] = 'CWoadXY66FXNd_e5u3nabLZ1KByYZRTi1yWJg2AcD6MHo1AA42UstbipfHfx6Hnl-821ARq:'
     service_key_checker = SolarWindsAPM::ServiceKeyChecker.new('ssl', false)
-    _(service_key_ok?(service_key_checker.token)).must_equal false
+    _(service_key_ok?(service_key_checker.token)).must_equal true
 
     ENV['SW_APM_SERVICE_KEY'] = 'CWoadXY66FXNd_e5u3nabLZ1KByYZRTi1yWJg2AcD6MHo1AA42UstbipfHfx6Hnl-821ARq:service'
     service_key_checker = SolarWindsAPM::ServiceKeyChecker.new('ssl', false)
@@ -202,21 +206,21 @@ describe 'ServiceKeyCheckerTest' do
     ENV['OTEL_RESOURCE_ATTRIBUTES'] = nil
     SolarWindsAPM::ServiceKeyChecker.new('ssl', false)
 
-    assert_nil(ENV.fetch('OTEL_SERVICE_NAME', nil))
+    _(ENV.fetch('OTEL_SERVICE_NAME', nil)).must_equal 'my-cool-service'
 
     ENV['SW_APM_SERVICE_KEY'] = 'CWoadXY66FXNd_e5u3nabLZ1KByYZRTi1yWJg2AcD6MHo1AA42UstbipfHfx6Hnl-821ARq:'
     ENV['OTEL_SERVICE_NAME']  = nil
     ENV['OTEL_RESOURCE_ATTRIBUTES'] = 'service.name=my-chill-service'
     SolarWindsAPM::ServiceKeyChecker.new('ssl', false)
 
-    assert_nil(ENV.fetch('OTEL_SERVICE_NAME', nil))
+    _(ENV.fetch('OTEL_SERVICE_NAME', nil)).must_equal 'my-chill-service'
 
     ENV['SW_APM_SERVICE_KEY'] = 'CWoadXY66FXNd_e5u3nabLZ1KByYZRTi1yWJg2AcD6MHo1AA42UstbipfHfx6Hnl-821ARq:'
     ENV['OTEL_SERVICE_NAME']  = 'my-cool-service'
     ENV['OTEL_RESOURCE_ATTRIBUTES'] = 'service.name=my-chill-service'
     SolarWindsAPM::ServiceKeyChecker.new('ssl', false)
 
-    assert_nil(ENV.fetch('OTEL_SERVICE_NAME', nil))
+    _(ENV.fetch('OTEL_SERVICE_NAME', nil)).must_equal 'my-cool-service'
 
     ENV['SW_APM_SERVICE_KEY'] = 'CWoadXY66FXNd_e5u3nabLZ1KByYZRTi1yWJg2AcD6MHo1AA42UstbipfHfx6Hnl-821ARq'
     ENV['OTEL_SERVICE_NAME']  = nil
@@ -224,6 +228,18 @@ describe 'ServiceKeyCheckerTest' do
     SolarWindsAPM::ServiceKeyChecker.new('ssl', false)
 
     assert_nil(ENV.fetch('OTEL_SERVICE_NAME', nil))
+  end
+
+  it 'falls back to unknown_service for a token-only key without any other service name' do
+    ENV['SW_APM_SERVICE_KEY'] = 'CWoadXY66FXNd_e5u3nabLZ1KByYZRTi1yWJg2AcD6MHo1AA42UstbipfHfx6Hnl-821ARq'
+    checker = SolarWindsAPM::ServiceKeyChecker.new('ssl', false)
+
+    _(checker.service_name).must_equal 'unknown_service'
+
+    ENV['OTEL_SERVICE_NAME'] = 'my-service'
+    checker = SolarWindsAPM::ServiceKeyChecker.new('ssl', false)
+
+    _(checker.service_name).must_equal 'my-service'
   end
 
   it 'returns nil token for non-ssl reporter' do

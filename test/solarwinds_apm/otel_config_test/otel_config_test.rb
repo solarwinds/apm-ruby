@@ -137,6 +137,48 @@ describe 'OTelConfig response propagator resolution, initialization validation, 
     end
   end
 
+  describe 'service name logging' do
+    before do
+      @original_logger = SolarWindsAPM.logger
+      @log_io = StringIO.new
+      SolarWindsAPM.logger = Logger.new(@log_io, level: Logger::INFO)
+      @original_key = ENV.delete('SW_APM_SERVICE_KEY')
+    end
+
+    after do
+      SolarWindsAPM.logger = @original_logger
+      @original_key ? ENV['SW_APM_SERVICE_KEY'] = @original_key : ENV.delete('SW_APM_SERVICE_KEY')
+    end
+
+    it 'warns when the service key carries a service name' do
+      ENV['SW_APM_SERVICE_KEY'] = 'api-token:my-service'
+      SolarWindsAPM::OTelConfig.warn_service_key_service_name_deprecated
+
+      assert_includes @log_io.string, 'WARN'
+      assert_includes @log_io.string, 'service name component of SW_APM_SERVICE_KEY is deprecated'
+    end
+
+    it 'does not warn for a token-only service key' do
+      ENV['SW_APM_SERVICE_KEY'] = 'api-token'
+      SolarWindsAPM::OTelConfig.warn_service_key_service_name_deprecated
+      ENV['SW_APM_SERVICE_KEY'] = 'api-token:'
+      SolarWindsAPM::OTelConfig.warn_service_key_service_name_deprecated
+
+      refute_includes @log_io.string, 'deprecated'
+    end
+
+    it 'logs the resolved service name at info level' do
+      resource = OpenTelemetry::SDK::Resources::Resource.create('service.name' => 'resolved-svc')
+      provider = Struct.new(:resource).new(resource)
+      OpenTelemetry.stub(:tracer_provider, provider) do
+        SolarWindsAPM::OTelConfig.log_resolved_service_name
+      end
+
+      assert_includes @log_io.string, 'INFO'
+      assert_includes @log_io.string, 'Resolved service name: resolved-svc'
+    end
+  end
+
   describe 'default values applied where settings are read' do
     before do
       @original_env = %w[SW_APM_TAG_SQL SW_APM_TRIGGER_TRACING_MODE].to_h { |key| [key, ENV.delete(key)] }
