@@ -3,13 +3,12 @@
 # All rights reserved.
 #
 # This script runs all *_test.rb files in the test/ directory using bundle exec ruby -I test
-# It provides comprehensive logging and summary reporting of test results.
+# By default only the results are printed, including the output of failed test files.
 #
-# Usage: ./run_tests.sh [options]
+# Usage: test/run_tests.sh [options]
 # Options:
-#   -p <pattern>  - Run only test files matching the pattern (e.g., -p "api/*")
-#   -v           - Verbose output
-#   -h           - Show help
+#   -v, --verbose  - Print all log messages and the output of every test file
+#   -h, --help     - Show help
 #
 
 set -e
@@ -21,17 +20,57 @@ passed_tests=0
 failed_tests=0
 skipped_tests=0
 test_pattern="*_test.rb"
+verbose=false
+
+for arg in "$@"; do
+    case "$arg" in
+        -v|--verbose)
+            verbose=true
+            ;;
+        -h|--help)
+            echo "Usage: test/run_tests.sh [-v|--verbose] [-h|--help]"
+            exit 0
+            ;;
+        *)
+            echo "Unknown option: $arg (see --help)" >&2
+            exit 1
+            ;;
+    esac
+done
 
 # Arrays to track test results
 declare -a passed_files=()
 declare -a failed_files=()
 declare -a skipped_files=()
 
-# Function to log messages
+# Function to log messages, only printed in verbose mode
 log_message() {
-    local message="$1"
-    local timestamp=$(date "+%Y-%m-%d %H:%M:%S")
-    echo "[$timestamp] $message"
+    if [[ $verbose == true ]]; then
+        local message="$1"
+        local timestamp=$(date "+%Y-%m-%d %H:%M:%S")
+        echo "[$timestamp] $message"
+    fi
+}
+
+# Progress bar of finished test files, only shown in a terminal and when not in verbose mode
+show_progress=false
+if [[ $verbose == false && -t 1 ]]; then
+    show_progress=true
+fi
+
+draw_progress() {
+    if [[ $show_progress == true ]]; then
+        local width=40
+        local filled=$((total_tests * width / total_files))
+        local bar=$(printf '%*s' "$filled" '' | tr ' ' '#')
+        printf "\r\033[K[%-${width}s] %d/%d" "$bar" "$total_tests" "$total_files"
+    fi
+}
+
+clear_progress() {
+    if [[ $show_progress == true ]]; then
+        printf '\r\033[K'
+    fi
 }
 
 # Function to check test result and update counters
@@ -50,9 +89,13 @@ check_test_result() {
         failed_tests=$((failed_tests + 1))
         failed_files+=("$test_file")
         exit_status=1
-        log_message "❌ FAILED: $test_file (exit code: $status)"
+        clear_progress
+        echo "❌ FAILED: $test_file (exit code: $status)"
     fi
-    echo "$test_output"
+
+    if [[ $verbose == true || $status -ne 0 ]]; then
+        echo "$test_output"
+    fi
 }
 
 # Function to run a single test file
@@ -66,7 +109,7 @@ run_test_file() {
     local output
     local status
 
-    if output=$(SIMPLECOV_COMMAND_NAME="$test_file" bundle exec ruby -I test "$test_file"); then
+    if output=$(SIMPLECOV_COMMAND_NAME="$test_file" bundle exec ruby -I test "$test_file" 2>&1); then
         status=0
     else
         status=$?
@@ -98,10 +141,12 @@ log_message "Found $total_files test files to run"
 # Run each test file
 # test_files=(test/solarwinds_apm/init_test/init_1_test.rb)
 current_file=0
+draw_progress
 for test_file in $test_files; do
     current_file=$((current_file + 1))
     log_message "[$current_file/$total_files] Processing: $test_file"
     run_test_file "$test_file"
+    draw_progress
 done
 
 # Generate summary
@@ -121,10 +166,10 @@ if [[ ${#passed_files[@]} -gt 0 ]]; then
 fi
 
 if [[ ${#failed_files[@]} -gt 0 ]]; then
-    log_message ""
-    log_message "❌ FAILED FILES:"
+    echo ""
+    echo "❌ FAILED FILES:"
     for file in "${failed_files[@]}"; do
-        log_message "  - $file"
+        echo "  - $file"
     done
 fi
 
