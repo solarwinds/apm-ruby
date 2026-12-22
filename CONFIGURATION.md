@@ -311,6 +311,11 @@ tracer_provider:
 
 The slashes enclosing a `regex` value are delimiters and not part of the pattern. There is no equivalent of `opts`, use inline options such as `(?i)` instead.
 
+`tracing` accepts only `enabled` or `disabled` and defaults to `disabled` when missing or empty. A rule with any other value, including `true` or `false`, is ignored and a warning is logged.
+
+> [!WARNING]
+> In YAML, write `disabled`, not `:disabled`. A value with a leading colon is read as a Ruby symbol, and the whole configuration file is rejected.
+
 ### SQL Query Tagging
 
 Append trace context to database queries as SQL comments for correlation between traces and database logs.

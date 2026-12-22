@@ -280,7 +280,7 @@ module SolarWindsAPM
     # The enclosing slashes are regex delimiters, not part of the pattern.
     def self.map_transaction_settings(settings)
       Array(settings).grep(Hash).map do |setting|
-        tracing = (setting['tracing'] || 'disabled').to_s
+        tracing = setting['tracing'].to_s
         { tracing: tracing.empty? ? :disabled : tracing.to_sym,
           regexp: setting['regex'].to_s.sub(%r{\A/(.*)/\z}m, '\1') }
       end
@@ -293,20 +293,22 @@ module SolarWindsAPM
         return
       end
 
-      # `tracing: disabled` is the default; below only separate the enabled and disabled settings
+      # `tracing: disabled` is the default for missing, nil and empty values; other unsupported values are ignored
       result = settings.each_with_object({ enabled: [], disabled: [] }) do |setting, acc|
         if setting[:tracing] == :enabled
           acc[:enabled] << setting
-        elsif !setting.key?(:tracing) || setting[:tracing] == :disabled
+        elsif setting[:tracing].to_s.empty? || setting[:tracing] == :disabled
           acc[:disabled] << setting
+        else
+          SolarWindsAPM.logger.warn do
+            "[#{name}/#{__method__}] transaction_settings tracing must be enabled/disabled, " \
+              "current setting is #{setting[:tracing]}. Ignoring the rule for #{setting[:regexp].inspect}."
+          end
         end
       end
 
-      enabled = result[:enabled]
-      disabled = result[:disabled]
-
-      SolarWindsAPM::Config[:enabled_regexps] = compile_regexp(enabled)
-      SolarWindsAPM::Config[:disabled_regexps] = compile_regexp(disabled)
+      SolarWindsAPM::Config[:enabled_regexps] = compile_regexp(result[:enabled])
+      SolarWindsAPM::Config[:disabled_regexps] = compile_regexp(result[:disabled])
     end
     private_class_method :compile_settings
 

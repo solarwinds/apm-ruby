@@ -64,33 +64,49 @@ describe 'Config YAML Test' do
     capture_logs(:warn) { SolarWindsAPM::Config.load_config_file }
   end
 
-  it 'defaults null, empty, and missing transaction tracing values to disabled' do
+  it 'accepts enabled and disabled transaction tracing values, defaults empty ones to disabled and ignores others' do
     yaml = <<~YAML
       tracer_provider:
         sampler:
           swo_http:
             transaction_settings:
+              - tracing: enabled
+                regex: "enabled"
+              - tracing: disabled
+                regex: "/.*disabled.*/"
               - tracing: ${TEST_UNSET_TRACING}
-                regex: "/.*health.*/"
-              - tracing: null
-                regex: "metrics"
-              - tracing: ""
-                regex: "empty"
+                regex: "unset"
               - tracing: "${TEST_UNSET_TRACING}"
                 regex: "quoted_unset"
-              - regex: "traces"
+              - tracing: null
+                regex: "null"
+              - tracing: ""
+                regex: "empty"
+              - regex: "missing"
+              - tracing: false
+                regex: "boolean"
+              - tracing: "false"
+                regex: "quoted_boolean"
     YAML
 
-    assert_empty load_content('config.yaml', yaml)
+    warnings = load_content('config.yaml', yaml)
 
-    assert_equal [{ tracing: :disabled, regexp: '.*health.*' },
-                  { tracing: :disabled, regexp: 'metrics' },
-                  { tracing: :disabled, regexp: 'empty' },
+    assert_equal [{ tracing: :enabled, regexp: 'enabled' },
+                  { tracing: :disabled, regexp: '.*disabled.*' },
+                  { tracing: :disabled, regexp: 'unset' },
                   { tracing: :disabled, regexp: 'quoted_unset' },
-                  { tracing: :disabled, regexp: 'traces' }],
+                  { tracing: :disabled, regexp: 'null' },
+                  { tracing: :disabled, regexp: 'empty' },
+                  { tracing: :disabled, regexp: 'missing' },
+                  { tracing: :false, regexp: 'boolean' }, # rubocop:disable Lint/BooleanSymbol
+                  { tracing: :false, regexp: 'quoted_boolean' }], # rubocop:disable Lint/BooleanSymbol
                  SolarWindsAPM::Config[:transaction_settings]
-    assert_equal [/.*health.*/, /metrics/, /empty/, /quoted_unset/, /traces/], SolarWindsAPM::Config[:disabled_regexps]
-    assert_nil SolarWindsAPM::Config[:enabled_regexps]
+    assert_equal [/enabled/], SolarWindsAPM::Config[:enabled_regexps]
+    assert_equal [/.*disabled.*/, /unset/, /quoted_unset/, /null/, /empty/, /missing/], SolarWindsAPM::Config[:disabled_regexps]
+    assert_equal(%w[boolean quoted_boolean].map do |regexp|
+      '[SolarWindsAPM::Config/compile_settings] transaction_settings tracing must be enabled/disabled, ' \
+        "current setting is false. Ignoring the rule for \"#{regexp}\"."
+    end, warnings)
   end
 
   it 'maps the swo_http sampler settings of a YAML file' do

@@ -126,6 +126,27 @@ describe 'Config Test' do
       assert_equal [Regexp.new('/test')], SolarWindsAPM::Config[:disabled_regexps]
     end
 
+    it 'defaults nil and empty transaction_settings tracing values to disabled' do
+      SolarWindsAPM::Config[:transaction_settings] = [{ regexp: '/nil', tracing: nil }, { regexp: '/empty', tracing: '' }]
+      assert_equal [Regexp.new('/nil'), Regexp.new('/empty')], SolarWindsAPM::Config[:disabled_regexps]
+      assert_nil SolarWindsAPM::Config[:enabled_regexps]
+    end
+
+    it 'warns about and ignores transaction_settings with an unsupported tracing value' do
+      values = [false, 'false', :disable, 'disabled']
+      warnings = []
+      SolarWindsAPM.logger.stub(:warn, ->(message = nil, &block) { warnings << (block ? block.call : message) }) do
+        SolarWindsAPM::Config[:transaction_settings] = values.map { |value| { regexp: '/test', tracing: value } } + [{ regexp: '/health', tracing: :disabled }]
+      end
+
+      assert_equal(values.map do |value|
+        '[SolarWindsAPM::Config/compile_settings] transaction_settings tracing must be enabled/disabled, ' \
+          "current setting is #{value}. Ignoring the rule for \"/test\"."
+      end, warnings)
+      assert_equal [Regexp.new('/health')], SolarWindsAPM::Config[:disabled_regexps]
+      assert_nil SolarWindsAPM::Config[:enabled_regexps]
+    end
+
     it 'handles generic key assignment' do
       SolarWindsAPM::Config[:custom_key] = 'custom_value'
       assert_equal 'custom_value', SolarWindsAPM::Config[:custom_key]
