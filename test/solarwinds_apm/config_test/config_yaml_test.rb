@@ -64,7 +64,7 @@ describe 'Config YAML Test' do
     capture_logs(:warn) { SolarWindsAPM::Config.load_config_file }
   end
 
-  it 'defaults tracing to disabled when it is null or its environment variable is unset' do
+  it 'defaults null, empty, and missing transaction tracing values to disabled' do
     yaml = <<~YAML
       tracer_provider:
         sampler:
@@ -74,14 +74,22 @@ describe 'Config YAML Test' do
                 regex: "/.*health.*/"
               - tracing: null
                 regex: "metrics"
+              - tracing: ""
+                regex: "empty"
+              - tracing: "${TEST_UNSET_TRACING}"
+                regex: "quoted_unset"
               - regex: "traces"
     YAML
 
     assert_empty load_content('config.yaml', yaml)
 
-    assert_equal [{ tracing: :disabled, regexp: '.*health.*' }, { tracing: :disabled, regexp: 'metrics' }, { tracing: :disabled, regexp: 'traces' }],
+    assert_equal [{ tracing: :disabled, regexp: '.*health.*' },
+                  { tracing: :disabled, regexp: 'metrics' },
+                  { tracing: :disabled, regexp: 'empty' },
+                  { tracing: :disabled, regexp: 'quoted_unset' },
+                  { tracing: :disabled, regexp: 'traces' }],
                  SolarWindsAPM::Config[:transaction_settings]
-    assert_equal [/.*health.*/, /metrics/, /traces/], SolarWindsAPM::Config[:disabled_regexps]
+    assert_equal [/.*health.*/, /metrics/, /empty/, /quoted_unset/, /traces/], SolarWindsAPM::Config[:disabled_regexps]
     assert_nil SolarWindsAPM::Config[:enabled_regexps]
   end
 

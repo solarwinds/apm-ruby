@@ -280,7 +280,8 @@ module SolarWindsAPM
     # The enclosing slashes are regex delimiters, not part of the pattern.
     def self.map_transaction_settings(settings)
       Array(settings).grep(Hash).map do |setting|
-        { tracing: (setting['tracing'] || 'disabled').to_s.to_sym,
+        tracing = (setting['tracing'] || 'disabled').to_s
+        { tracing: tracing.empty? ? :disabled : tracing.to_sym,
           regexp: setting['regex'].to_s.sub(%r{\A/(.*)/\z}m, '\1') }
       end
     end
