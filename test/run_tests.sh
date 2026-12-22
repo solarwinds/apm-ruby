@@ -19,7 +19,6 @@ exit_status=0
 total_tests=0
 passed_tests=0
 failed_tests=0
-skipped_tests=0
 test_pattern="*_test.rb"
 verbose=false
 workers=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
@@ -52,13 +51,13 @@ done
 # Arrays to track test results
 declare -a passed_files=()
 declare -a failed_files=()
-declare -a skipped_files=()
 
 # Function to log messages, only printed in verbose mode
 log_message() {
     if [[ $verbose == true ]]; then
         local message="$1"
-        local timestamp=$(date "+%Y-%m-%d %H:%M:%S")
+        local timestamp
+        timestamp=$(date "+%Y-%m-%d %H:%M:%S")
         echo "[$timestamp] $message"
     fi
 }
@@ -73,7 +72,8 @@ draw_progress() {
     if [[ $show_progress == true ]]; then
         local width=40
         local filled=$((total_tests * width / total_files))
-        local bar=$(printf '%*s' "$filled" '' | tr ' ' '#')
+        local bar
+        bar=$(printf '%*s' "$filled" '' | tr ' ' '#')
         printf "\r\033[K[%-${width}s] %d/%d" "$bar" "$total_tests" "$total_files"
     fi
 }
@@ -111,6 +111,7 @@ check_test_result() {
 
 # Runs in a worker process. Only the parent prints, so the output of parallel
 # test files does not interleave: the worker saves it and reports start and finish.
+# shellcheck disable=SC2317,SC2329 # invoked indirectly by xargs
 run_test_file() {
     local test_file="$1"
     local status=0
@@ -149,6 +150,7 @@ export -f run_test_file
 # Run the test files, $workers at a time
 # test_files=(test/solarwinds_apm/init_test/init_1_test.rb)
 draw_progress
+# shellcheck disable=SC2016 # $1 expands in the child bash
 while read -r event test_file status; do
     if [[ $event == start ]]; then
         log_message "Running: ${test_file#test/}"
@@ -157,7 +159,7 @@ while read -r event test_file status; do
         log_message "[$total_tests/$total_files] Finished: $test_file"
         draw_progress
     fi
-done < <(printf '%s\n' $test_files | xargs -n 1 -P "$workers" bash -c 'run_test_file "$1"' _)
+done < <(printf '%s\n' "$test_files" | xargs -n 1 -P "$workers" bash -c 'run_test_file "$1"' _)
 clear_progress
 
 if [[ $total_tests -ne $total_files ]]; then
