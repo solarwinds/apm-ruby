@@ -143,14 +143,52 @@ log_message "Found $total_files test files to run"
 log_message "Workers: $workers"
 
 results_dir=$(mktemp -d)
-trap 'rm -rf "$results_dir"' EXIT
 export results_dir
 export -f run_test_file
 
-# Run the test files, $workers at a time
-# test_files=(test/solarwinds_apm/init_test/init_1_test.rb)
-draw_progress
+dispatcher_pid=
+
+# Stop xargs and all the workers it started. The dispatcher runs in its own process
+# group (whose id is its PID), so one kill reaches xargs, the worker shells and their
+# ruby processes. They ignore SIGINT (inherited as asynchronous commands), so use TERM.
+# shellcheck disable=SC2317,SC2329 # invoked indirectly by trap
+stop_workers() {
+    [[ -n $dispatcher_pid ]] || return 0
+    kill -TERM -- "-$dispatcher_pid" 2>/dev/null || true
+    wait "$dispatcher_pid" 2>/dev/null || true
+    # xargs exits without waiting for its children: wait until the group is empty
+    local tries=0
+    while kill -0 -- "-$dispatcher_pid" 2>/dev/null && ((tries++ < 50)); do
+        sleep 0.1
+    done
+    kill -KILL -- "-$dispatcher_pid" 2>/dev/null || true
+    dispatcher_pid=
+}
+
+# shellcheck disable=SC2317,SC2329 # invoked indirectly by trap
+on_signal() {
+    trap '' INT TERM # ignore a second Ctrl+C while cleaning up
+    clear_progress
+    echo "Interrupted: stopping test workers..." >&2
+    stop_workers
+    exit "$1" # the EXIT trap then removes $results_dir
+}
+
+trap 'stop_workers; rm -rf "$results_dir"' EXIT
+trap 'on_signal 130' INT
+trap 'on_signal 143' TERM
+
+events="$results_dir/events"
+mkfifo "$events"
+
+# Run the test files, $workers at a time. set -m gives the job its own process group.
+set -m
 # shellcheck disable=SC2016 # $1 expands in the child bash
+xargs -n 1 -P "$workers" bash -c 'run_test_file "$1"' _ <<<"$test_files" >"$events" &
+dispatcher_pid=$!
+set +m
+
+draw_progress
 while read -r event test_file status; do
     if [[ $event == start ]]; then
         log_message "Running: ${test_file#test/}"
@@ -159,7 +197,9 @@ while read -r event test_file status; do
         log_message "[$total_tests/$total_files] Finished: $test_file"
         draw_progress
     fi
-done < <(printf '%s\n' "$test_files" | xargs -n 1 -P "$workers" bash -c 'run_test_file "$1"' _)
+done <"$events"
+wait "$dispatcher_pid" || true
+dispatcher_pid=
 clear_progress
 
 if [[ $total_tests -ne $total_files ]]; then
