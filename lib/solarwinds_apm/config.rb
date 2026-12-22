@@ -294,16 +294,14 @@ module SolarWindsAPM
       end
 
       # `tracing: disabled` is the default for missing, nil and empty values; other unsupported values are ignored
-      result = settings.each_with_object({ enabled: [], disabled: [] }) do |setting, acc|
+      result = settings.each.with_index(1).each_with_object({ enabled: [], disabled: [] }) do |(setting, position), acc|
         if setting[:tracing] == :enabled
-          acc[:enabled] << setting
+          acc[:enabled] << [setting, position]
         elsif setting[:tracing].to_s.empty? || setting[:tracing] == :disabled
-          acc[:disabled] << setting
+          acc[:disabled] << [setting, position]
         else
-          SolarWindsAPM.logger.warn do
-            "[#{name}/#{__method__}] transaction_settings tracing must be enabled/disabled, " \
-              "current setting is #{setting[:tracing]}. Ignoring the rule for #{setting[:regexp].inspect}."
-          end
+          # The values are not logged, they may hold a credential expanded from an environment variable
+          SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Ignoring transaction_settings rule #{position}: tracing must be enabled/disabled." }
         end
       end
 
@@ -319,19 +317,19 @@ module SolarWindsAPM
     end
     private_class_method :compile_regexp
 
+    # value is a list of [setting, position] pairs, the position is only used to report invalid settings
     def self.compile_settings_regexp(value)
-      regexps = value.select do |v|
+      regexps = value.select do |v, _position|
         v.key?(:regexp) &&
           !(v[:regexp].is_a?(String) && v[:regexp].empty?) &&
           !(v[:regexp].is_a?(Regexp) && v[:regexp].inspect == '//')
       end
 
-      regexps.map! do |v|
+      regexps.map! do |v, position|
         v[:regexp].is_a?(String) ? Regexp.new(v[:regexp], v[:opts]) : Regexp.new(v[:regexp])
       rescue StandardError => e
-        SolarWindsAPM.logger.warn do
-          "[#{name}/#{__method__}] Problem compiling transaction_settings item #{v}, will ignore. Error: #{e.message}"
-        end
+        # The error message quotes the pattern, which may hold a credential expanded from an environment variable
+        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Ignoring transaction_settings rule #{position}: problem compiling its regular expression (#{e.class})." }
         nil
       end
       regexps.keep_if { |v| !v.nil? }

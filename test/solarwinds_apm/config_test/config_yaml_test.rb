@@ -103,9 +103,8 @@ describe 'Config YAML Test' do
                  SolarWindsAPM::Config[:transaction_settings]
     assert_equal [/enabled/], SolarWindsAPM::Config[:enabled_regexps]
     assert_equal [/.*disabled.*/, /unset/, /quoted_unset/, /null/, /empty/, /missing/], SolarWindsAPM::Config[:disabled_regexps]
-    assert_equal(%w[boolean quoted_boolean].map do |regexp|
-      '[SolarWindsAPM::Config/compile_settings] transaction_settings tracing must be enabled/disabled, ' \
-        "current setting is false. Ignoring the rule for \"#{regexp}\"."
+    assert_equal([8, 9].map do |position|
+      "[SolarWindsAPM::Config/compile_settings] Ignoring transaction_settings rule #{position}: tracing must be enabled/disabled."
     end, warnings)
   end
 
