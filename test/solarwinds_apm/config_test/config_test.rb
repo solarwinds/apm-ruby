@@ -4,6 +4,7 @@
 # All rights reserved.
 
 require 'minitest_helper'
+require 'tmpdir'
 require './lib/solarwinds_apm/config'
 
 describe 'Config Test' do
@@ -144,6 +145,44 @@ describe 'Config Test' do
                     "SolarWindsAPM::Config.update! #{hint}",
                     "SolarWindsAPM::Config.merge! #{hint}"],
                    warnings
+    end
+
+    it 'does not let the settings read be changed in place' do
+      set_sw_config(:service_key, +'token:my-service')
+      set_sw_config(:transaction_settings, [{ regexp: '/health', tracing: :disabled }, { regexp: '/api', tracing: :enabled }])
+
+      assert_raises(FrozenError) { SolarWindsAPM::Config[:disabled_regexps].clear }
+      assert_raises(FrozenError) { SolarWindsAPM::Config[:enabled_regexps] << /.*/ }
+      assert_raises(FrozenError) { SolarWindsAPM::Config[:transaction_settings].clear }
+      assert_raises(FrozenError) { SolarWindsAPM::Config[:transaction_settings].first[:tracing] = :enabled }
+      assert_raises(FrozenError) { SolarWindsAPM::Config[:transaction_settings].first[:regexp] << '|.*' }
+      assert_raises(FrozenError) { SolarWindsAPM::Config[:service_key] << 'x' }
+
+      assert_equal [Regexp.new('/health')], SolarWindsAPM::Config[:disabled_regexps]
+      assert_equal [Regexp.new('/api')], SolarWindsAPM::Config[:enabled_regexps]
+      assert_equal 'token:my-service', SolarWindsAPM::Config[:service_key]
+    ensure
+      SolarWindsAPM::Config.initialize
+    end
+
+    it 'does not let the settings loaded from the configuration file be changed in place' do
+      Dir.mktmpdir('sw_apm_config') do |dir|
+        path = File.join(File.realpath(dir), 'config.yaml')
+        File.write(path, <<~YAML)
+          tracer_provider:
+            sampler:
+              swo_http:
+                transaction_settings:
+                  - regex: "/.*health.*/"
+        YAML
+        SolarWindsAPM::Config.send(:load_yaml_config, path)
+      end
+
+      assert_raises(FrozenError) { SolarWindsAPM::Config[:disabled_regexps].clear }
+      assert_raises(FrozenError) { SolarWindsAPM::Config[:transaction_settings].first[:regexp].clear }
+      assert_equal [/.*health.*/], SolarWindsAPM::Config[:disabled_regexps]
+    ensure
+      SolarWindsAPM::Config.initialize
     end
 
     it 'does not expose store_config' do

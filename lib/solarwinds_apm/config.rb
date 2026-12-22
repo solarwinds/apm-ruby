@@ -218,16 +218,16 @@ module SolarWindsAPM
     # The former setters are kept so that applications still calling them don't fail.
     # They change nothing and only log a warning, without the values, which may include the service key.
     #
-    def self.[]=(key, _value)
-      SolarWindsAPM.logger.warn { "SolarWindsAPM::Config[]= is not used. Use environment variables or the configuration file set by SW_APM_CONFIG_RUBY instead." }
+    def self.[]=(_key, _value)
+      SolarWindsAPM.logger.warn { 'SolarWindsAPM::Config[]= is not used. Use environment variables or the configuration file set by SW_APM_CONFIG_RUBY instead.' }
     end
 
     def self.update!(_data)
-      SolarWindsAPM.logger.warn { "SolarWindsAPM::Config.update! is not used. Use environment variables or the configuration file set by SW_APM_CONFIG_RUBY instead." }
+      SolarWindsAPM.logger.warn { 'SolarWindsAPM::Config.update! is not used. Use environment variables or the configuration file set by SW_APM_CONFIG_RUBY instead.' }
     end
 
     def self.merge!(_data)
-      SolarWindsAPM.logger.warn { "SolarWindsAPM::Config.merge! is not used. Use environment variables or the configuration file set by SW_APM_CONFIG_RUBY instead." }
+      SolarWindsAPM.logger.warn { 'SolarWindsAPM::Config.merge! is not used. Use environment variables or the configuration file set by SW_APM_CONFIG_RUBY instead.' }
     end
 
     ##
@@ -235,10 +235,12 @@ module SolarWindsAPM
     #
     # Validates and stores a setting from the configuration file, and triggers any secondary action needed.
     # ENV always have higher precedence
+    # The value is frozen, nested values included, so that settings read through SolarWindsAPM::Config[]
+    # can't be changed in place, e.g. SolarWindsAPM::Config[:transaction_settings].clear raises FrozenError.
     #
     def self.store_config(key, value)
       key = key.to_sym
-      @@config[key] = value
+      @@config[key] = deep_freeze(value)
 
       case key
       when :transaction_settings
@@ -297,10 +299,20 @@ module SolarWindsAPM
       enabled = result[:enabled]
       disabled = result[:disabled]
 
-      @@config[:enabled_regexps] = compile_regexp(enabled)
-      @@config[:disabled_regexps] = compile_regexp(disabled)
+      @@config[:enabled_regexps] = deep_freeze(compile_regexp(enabled))
+      @@config[:disabled_regexps] = deep_freeze(compile_regexp(disabled))
     end
     private_class_method :compile_settings
+
+    # Freezes the value and, for arrays and hashes, every value they hold. Returns the value.
+    def self.deep_freeze(value)
+      case value
+      when Hash then value.each { |k, v| [k, v].each { |item| deep_freeze(item) } }
+      when Array then value.each { |v| deep_freeze(v) }
+      end
+      value.freeze
+    end
+    private_class_method :deep_freeze
 
     def self.compile_regexp(settings)
       regexp_regexp = compile_settings_regexp(settings)
