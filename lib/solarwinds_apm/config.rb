@@ -109,6 +109,7 @@ module SolarWindsAPM
       reason = e.class
       SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Failed to load #{config_file} as YAML: #{reason}. No configuration is applied." }
     end
+    private_class_method :load_yaml_config
 
     def self.set_log_level
       env_level = ENV.fetch('OTEL_LOG_LEVEL', '')
@@ -166,6 +167,7 @@ module SolarWindsAPM
 
       @@config[key] = value
     end
+    private_class_method :enable_disable_config
 
     def self.true?(obj)
       obj.to_s.casecmp('true').zero?

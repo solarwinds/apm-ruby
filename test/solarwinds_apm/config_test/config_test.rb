@@ -188,6 +188,14 @@ describe 'Config Test' do
     it 'does not expose store_config' do
       refute_respond_to SolarWindsAPM::Config, :store_config
     end
+
+    it 'does not expose enable_disable_config' do
+      refute_respond_to SolarWindsAPM::Config, :enable_disable_config
+    end
+
+    it 'does not expose load_yaml_config' do
+      refute_respond_to SolarWindsAPM::Config, :load_yaml_config
+    end
   end
 
   describe 'print_config' do

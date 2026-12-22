@@ -18,67 +18,67 @@ describe 'Config Enable Disable Test' do
 
     it 'with env override every config file configuration (enabled)' do
       ENV['DUMMY_KEY'] = 'enabled'
-      SolarWindsAPM::Config.enable_disable_config('DUMMY_KEY', :dummy_key, :disabled, :enabled)
+      SolarWindsAPM::Config.send(:enable_disable_config, 'DUMMY_KEY', :dummy_key, :disabled, :enabled)
       _(SolarWindsAPM::Config[:dummy_key]).must_equal :enabled
     end
 
     it 'with env override every config file configuration (enabled) with default enabled' do
       ENV['DUMMY_KEY'] = 'disabled'
-      SolarWindsAPM::Config.enable_disable_config('DUMMY_KEY', :dummy_key, :enabled, :enabled)
+      SolarWindsAPM::Config.send(:enable_disable_config, 'DUMMY_KEY', :dummy_key, :enabled, :enabled)
       _(SolarWindsAPM::Config[:dummy_key]).must_equal :disabled
     end
 
     it 'with env override every config file configuration (enabled) with default disabled' do
       ENV['DUMMY_KEY'] = 'disabled'
-      SolarWindsAPM::Config.enable_disable_config('DUMMY_KEY', :dummy_key, :enabled, :disabled)
+      SolarWindsAPM::Config.send(:enable_disable_config, 'DUMMY_KEY', :dummy_key, :enabled, :disabled)
       _(SolarWindsAPM::Config[:dummy_key]).must_equal :disabled
     end
 
     it 'without env, obey config file configuration' do
-      SolarWindsAPM::Config.enable_disable_config('DUMMY_KEY', :dummy_key, :disabled, :enabled)
+      SolarWindsAPM::Config.send(:enable_disable_config, 'DUMMY_KEY', :dummy_key, :disabled, :enabled)
       _(SolarWindsAPM::Config[:dummy_key]).must_equal :disabled
     end
 
     it 'with wrong value, use default :enabled' do
-      SolarWindsAPM::Config.enable_disable_config('DUMMY_KEY', :dummy_key, :foo, :enabled)
+      SolarWindsAPM::Config.send(:enable_disable_config, 'DUMMY_KEY', :dummy_key, :foo, :enabled)
       _(SolarWindsAPM::Config[:dummy_key]).must_equal :enabled
     end
 
     it 'with string enabled value, use default :enabled' do
-      SolarWindsAPM::Config.enable_disable_config('DUMMY_KEY', :dummy_key, 'enabled', :enabled)
+      SolarWindsAPM::Config.send(:enable_disable_config, 'DUMMY_KEY', :dummy_key, 'enabled', :enabled)
       _(SolarWindsAPM::Config[:dummy_key]).must_equal :enabled
     end
 
     it 'with string disabled value, use default :enabled' do
-      SolarWindsAPM::Config.enable_disable_config('DUMMY_KEY', :dummy_key, 'disabled', :enabled)
+      SolarWindsAPM::Config.send(:enable_disable_config, 'DUMMY_KEY', :dummy_key, 'disabled', :enabled)
       _(SolarWindsAPM::Config[:dummy_key]).must_equal :enabled
     end
 
     it 'with empty env key, use config file configuration (disabled)' do
-      SolarWindsAPM::Config.enable_disable_config('', :dummy_key, :disabled, :enabled)
+      SolarWindsAPM::Config.send(:enable_disable_config, '', :dummy_key, :disabled, :enabled)
       _(SolarWindsAPM::Config[:dummy_key]).must_equal :disabled
     end
 
     it 'with empty env key, use config file configuration (enabled)' do
-      SolarWindsAPM::Config.enable_disable_config('', :dummy_key, :enabled, :enabled)
+      SolarWindsAPM::Config.send(:enable_disable_config, '', :dummy_key, :enabled, :enabled)
       _(SolarWindsAPM::Config[:dummy_key]).must_equal :enabled
     end
 
     it 'with wrong env value and config value, use default :enabled' do
       ENV['DUMMY_KEY'] = 'foo'
-      SolarWindsAPM::Config.enable_disable_config('DUMMY_KEY', :dummy_key, :disabled, :enabled)
+      SolarWindsAPM::Config.send(:enable_disable_config, 'DUMMY_KEY', :dummy_key, :disabled, :enabled)
       _(SolarWindsAPM::Config[:dummy_key]).must_equal :enabled
     end
 
     it 'with wrong env value and config value, use default :disabled' do
       ENV['DUMMY_KEY'] = 'foo'
-      SolarWindsAPM::Config.enable_disable_config('DUMMY_KEY', :dummy_key, :disabled, :disabled)
+      SolarWindsAPM::Config.send(:enable_disable_config, 'DUMMY_KEY', :dummy_key, :disabled, :disabled)
       _(SolarWindsAPM::Config[:dummy_key]).must_equal :disabled
     end
 
     it 'with wrong env value and wrong config value, use default :enabled' do
       ENV['DUMMY_KEY'] = 'foo'
-      SolarWindsAPM::Config.enable_disable_config('DUMMY_KEY', :dummy_key, 'foo', :enabled)
+      SolarWindsAPM::Config.send(:enable_disable_config, 'DUMMY_KEY', :dummy_key, 'foo', :enabled)
       _(SolarWindsAPM::Config[:dummy_key]).must_equal :enabled
     end
   end
@@ -95,62 +95,62 @@ describe 'Config Enable Disable Test' do
     # enable_disable_config(env_var, key, value, default, bool=false)
     it 'with correct env true override config false ' do
       ENV['DUMMY_KEY'] = 'true'
-      SolarWindsAPM::Config.enable_disable_config('DUMMY_KEY', :dummy_key, true, false, bool: true)
+      SolarWindsAPM::Config.send(:enable_disable_config, 'DUMMY_KEY', :dummy_key, true, false, bool: true)
       _(SolarWindsAPM::Config[:dummy_key]).must_equal true
     end
 
     it 'with correct env false override config false ' do
       ENV['DUMMY_KEY'] = 'false'
-      SolarWindsAPM::Config.enable_disable_config('DUMMY_KEY', :dummy_key, true, false, bool: true)
+      SolarWindsAPM::Config.send(:enable_disable_config, 'DUMMY_KEY', :dummy_key, true, false, bool: true)
       _(SolarWindsAPM::Config[:dummy_key]).must_equal false
     end
 
     it 'with wrong env, use default true' do
       ENV['DUMMY_KEY'] = 'foo'
-      SolarWindsAPM::Config.enable_disable_config('DUMMY_KEY', :dummy_key, true, true, bool: true)
+      SolarWindsAPM::Config.send(:enable_disable_config, 'DUMMY_KEY', :dummy_key, true, true, bool: true)
       _(SolarWindsAPM::Config[:dummy_key]).must_equal true
     end
 
     it 'with wrong env, use default false' do
       ENV['DUMMY_KEY'] = 'foo'
-      SolarWindsAPM::Config.enable_disable_config('DUMMY_KEY', :dummy_key, true, false, bool: true)
+      SolarWindsAPM::Config.send(:enable_disable_config, 'DUMMY_KEY', :dummy_key, true, false, bool: true)
       _(SolarWindsAPM::Config[:dummy_key]).must_equal false
     end
 
     it 'with config env true' do
-      SolarWindsAPM::Config.enable_disable_config('DUMMY_KEY', :dummy_key, true, true, bool: true)
+      SolarWindsAPM::Config.send(:enable_disable_config, 'DUMMY_KEY', :dummy_key, true, true, bool: true)
       _(SolarWindsAPM::Config[:dummy_key]).must_equal true
     end
 
     it 'with config env false' do
-      SolarWindsAPM::Config.enable_disable_config('DUMMY_KEY', :dummy_key, false, true, bool: true)
+      SolarWindsAPM::Config.send(:enable_disable_config, 'DUMMY_KEY', :dummy_key, false, true, bool: true)
       _(SolarWindsAPM::Config[:dummy_key]).must_equal false
     end
 
     it 'with wrong config env, use default false' do
-      SolarWindsAPM::Config.enable_disable_config('DUMMY_KEY', :dummy_key, 'true', false, bool: true)
+      SolarWindsAPM::Config.send(:enable_disable_config, 'DUMMY_KEY', :dummy_key, 'true', false, bool: true)
       _(SolarWindsAPM::Config[:dummy_key]).must_equal false
     end
 
     it 'with wrong config env, use default true' do
-      SolarWindsAPM::Config.enable_disable_config('DUMMY_KEY', :dummy_key, 'true', true, bool: true)
+      SolarWindsAPM::Config.send(:enable_disable_config, 'DUMMY_KEY', :dummy_key, 'true', true, bool: true)
       _(SolarWindsAPM::Config[:dummy_key]).must_equal true
     end
 
     it 'with empty env, config env true, use default false, should be true' do
       ENV['DUMMY_KEY'] = 'true'
-      SolarWindsAPM::Config.enable_disable_config('', :dummy_key, true, false, bool: true)
+      SolarWindsAPM::Config.send(:enable_disable_config, '', :dummy_key, true, false, bool: true)
       _(SolarWindsAPM::Config[:dummy_key]).must_equal true
     end
 
     it 'with empty env, empty config env, use default false, should be false' do
       ENV['DUMMY_KEY'] = ''
-      SolarWindsAPM::Config.enable_disable_config('', :dummy_key, '', false, bool: true)
+      SolarWindsAPM::Config.send(:enable_disable_config, '', :dummy_key, '', false, bool: true)
       _(SolarWindsAPM::Config[:dummy_key]).must_equal false
     end
 
     it 'with empty env, empty config env, use default true, should be true' do
-      SolarWindsAPM::Config.enable_disable_config('', :dummy_key, '', true, bool: true)
+      SolarWindsAPM::Config.send(:enable_disable_config, '', :dummy_key, '', true, bool: true)
       _(SolarWindsAPM::Config[:dummy_key]).must_equal true
     end
   end
