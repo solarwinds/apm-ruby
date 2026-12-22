@@ -179,6 +179,89 @@ describe 'OTelConfig response propagator resolution, initialization validation, 
     end
   end
 
+  describe 'service name resolved during initialization' do
+    before do
+      @original_env = ENV.to_hash
+      @original_logger = SolarWindsAPM.logger
+      @original_state = %i[@@config @@config_map @@agent_enabled].to_h { |var| [var, SolarWindsAPM::OTelConfig.class_variable_get(var)] }
+      @log_io = StringIO.new
+      SolarWindsAPM.logger = Logger.new(@log_io, level: Logger::INFO)
+      SolarWindsAPM::OTelConfig.class_variable_set(:@@config, {})
+      SolarWindsAPM::OTelConfig.class_variable_set(:@@config_map, {})
+      SolarWindsAPM::OTelConfig.class_variable_set(:@@agent_enabled, false)
+
+      %w[OTEL_SERVICE_NAME OTEL_RESOURCE_ATTRIBUTES OTEL_LOG_LEVEL].each { |key| ENV.delete(key) }
+      %w[TRACES METRICS LOGS].each { |signal| ENV["OTEL_#{signal}_EXPORTER"] = 'none' }
+      ENV['SW_APM_SERVICE_KEY'] = 'this-is-a-dummy-api-token-for-testing-111111111111111111111111111111111'
+    end
+
+    after do
+      ENV.replace(@original_env)
+      SolarWindsAPM.logger = @original_logger
+      @original_state.each { |var, value| SolarWindsAPM::OTelConfig.class_variable_set(var, value) }
+    end
+
+    # runs initialization with the http sampler stubbed, so no settings are requested; returns the sampler config
+    def initialize_otel_config(&block)
+      sampler_config = nil
+      stub_sampler = lambda do |config|
+        sampler_config = config
+        OpenTelemetry::SDK::Trace::Samplers::ALWAYS_ON
+      end
+
+      SolarWindsAPM::HttpSampler.stub(:new, stub_sampler) do
+        block ? SolarWindsAPM::OTelConfig.initialize_with_config(&block) : SolarWindsAPM::OTelConfig.initialize
+      end
+      sampler_config
+    end
+
+    def provider_service_name
+      OpenTelemetry.tracer_provider.resource.attribute_enumerator.to_h['service.name']
+    end
+
+    it 'uses the in-code RESOURCE_ATTRIBUTES service name for a token-only key' do
+      sampler_config = initialize_otel_config do |config|
+        config['RESOURCE_ATTRIBUTES'] = { 'service.name' => 'in-code-service' }
+      end
+
+      _(SolarWindsAPM::OTelConfig.agent_enabled).must_equal true
+      _(provider_service_name).must_equal 'in-code-service'
+      _(sampler_config[:service]).must_equal 'in-code-service'
+      _(ENV.fetch('OTEL_SERVICE_NAME', nil)).must_equal 'in-code-service'
+      assert_includes @log_io.string, 'Resolved service name: in-code-service'
+      refute_includes @log_io.string, 'No service name configured'
+    end
+
+    it 'uses the same normalized name for export, sampling and log correlation' do
+      ENV['OTEL_SERVICE_NAME'] = 'Payments'
+      sampler_config = initialize_otel_config
+
+      _(provider_service_name).must_equal 'payments'
+      _(sampler_config[:service]).must_equal 'payments'
+      _(ENV.fetch('OTEL_SERVICE_NAME', nil)).must_equal 'payments'
+      assert_includes @log_io.string, 'Resolved service name: payments'
+    end
+
+    it 'falls back to unknown_service everywhere when OTEL_SERVICE_NAME is empty' do
+      ENV['OTEL_SERVICE_NAME'] = ''
+      sampler_config = initialize_otel_config
+
+      _(provider_service_name).must_equal 'unknown_service'
+      _(sampler_config[:service]).must_equal 'unknown_service'
+      _(ENV.fetch('OTEL_SERVICE_NAME', nil)).must_equal 'unknown_service'
+      assert_includes @log_io.string, 'No service name configured. Using unknown_service.'
+      assert_includes @log_io.string, 'Resolved service name: unknown_service'
+    end
+
+    it 'does not enable the agent for a whitespace-only service key' do
+      ENV['SW_APM_SERVICE_KEY'] = '   '
+      sampler_config = initialize_otel_config
+
+      assert_nil sampler_config
+      _(SolarWindsAPM::OTelConfig.agent_enabled).must_equal false
+    end
+  end
+
   describe 'default values applied where settings are read' do
     before do
       @original_env = %w[SW_APM_TAG_SQL SW_APM_TRIGGER_TRACING_MODE].to_h { |key| [key, ENV.delete(key)] }

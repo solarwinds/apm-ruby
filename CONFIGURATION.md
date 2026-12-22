@@ -83,7 +83,9 @@ To route telemetry from an OTel Collector in your environment to SolarWinds Obse
 
 Set the service name with the `OTEL_SERVICE_NAME` or `OTEL_RESOURCE_ATTRIBUTES` (`service.name`) environment variable. If neither is set, the deprecated service name component of the service key is used, e.g. `my-service` if the service key is `SW_APM_SERVICE_KEY=api-token:my-service`; if there is none, the service name is `unknown_service` and a warning is logged. The precedence is as follows:
 
-`OTEL_SERVICE_NAME` > `OTEL_RESOURCE_ATTRIBUTES` > `SW_APM_SERVICE_KEY` > `SolarWindsAPM::Config[:service_key]`
+`service.name` in the in-code `RESOURCE_ATTRIBUTES` of `SolarWindsAPM::OTelConfig.initialize_with_config` > `OTEL_SERVICE_NAME` > `OTEL_RESOURCE_ATTRIBUTES` > `SW_APM_SERVICE_KEY` > `SolarWindsAPM::Config[:service_key]`
+
+Empty or blank values are skipped. The resolved name is normalized: it is lowercased, characters other than `a-z`, `0-9`, `.`, `:`, `_` and `-` are removed, and it is cut to 255 characters. For example, `My Payments` becomes `mypayments`. The normalized name is used for exported telemetry, for sampling settings and for log correlation, and it is written back to `OTEL_SERVICE_NAME`.
 
 > [!WARNING]
 > Setting the service name in `SW_APM_SERVICE_KEY` (`<api-token>:<service-name>`) is deprecated and a warning is logged when it is used. It is still honored, but will be removed in a future release. Set `OTEL_SERVICE_NAME` or `service.name` in `OTEL_RESOURCE_ATTRIBUTES` instead.

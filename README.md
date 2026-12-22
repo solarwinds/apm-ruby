@@ -47,13 +47,13 @@ The operator copies the gems to `/otel-auto-instrumentation-ruby` and sets `RUBY
 
 This gem installs the dependencies needed to use the OTel API and initializes the globally-registered `TracerProvider`. So the "Setup" and "Acquiring a Tracer" sections of the [OTel Ruby Manual Instrumentation](https://opentelemetry.io/docs/instrumentation/ruby/manual/) should be skipped. Instead, your application code should acquire a `Tracer` from the global `TracerProvider` as follows.
 
-The `Tracer` object is determined by the service name, which is set with the `OTEL_SERVICE_NAME` environment variable (or `service.name` in `OTEL_RESOURCE_ATTRIBUTES`) and can be referenced as shown below. The `Tracer` object can then be used as described in the OTel Ruby documentation.
+The argument to `tracer` names the [instrumentation scope](https://opentelemetry.io/docs/concepts/instrumentation-scope/), such as your application or library, not the service. Use a stable name, as shown below. The service name is set separately on the resource, with the `OTEL_SERVICE_NAME` environment variable or `service.name` in `OTEL_RESOURCE_ATTRIBUTES` (see [Service Name](CONFIGURATION.md#service-name)), and applies to every `Tracer`. The `Tracer` object can then be used as described in the OTel Ruby documentation.
 
 The example below shows how the standard OTel API to [create a span](https://opentelemetry.io/docs/instrumentation/ruby/manual/#creating-new-spans) and [get the current span](https://opentelemetry.io/docs/instrumentation/ruby/manual/#get-the-current-span) can be used in an application where `solarwinds_apm` has been loaded.  See also the convenience [wrapper for in_span provided by the SolarWindsAPM API](#convenience-method-for-in_span):
 
 ```ruby
 # acquire the tracer
-MyAppTracer = ::OpenTelemetry.tracer_provider.tracer(ENV['OTEL_SERVICE_NAME'])
+MyAppTracer = ::OpenTelemetry.tracer_provider.tracer('myapp')
 
 # create a new span
 MyAppTracer.in_span('new.span', attributes: {'key1' => 'value1', 'key2' => 'value2'}) do |span|

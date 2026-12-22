@@ -37,7 +37,7 @@ module SolarWindsAPM
       unless is_lambda
         warn_service_key_service_name_deprecated
         otlp_endpoint = SolarWindsAPM::OTLPEndPoint.new
-        otlp_endpoint.config_otlp_token_and_endpoint
+        otlp_endpoint.config_otlp_token_and_endpoint(configured_service_name: configured_resource_service_name)
         return if otlp_endpoint.token.nil?
       end
 
@@ -56,6 +56,9 @@ module SolarWindsAPM
       else
         final_attributes = mandatory_resource.merge({})
       end
+
+      # the resolved name goes last so exported spans carry the same service.name the sampler requests settings for
+      final_attributes = final_attributes.merge(::OpenTelemetry::SDK::Resources::Resource.create('service.name' => otlp_endpoint.service_name)) unless otlp_endpoint.nil?
 
       # set gzip compression
       %w[TRACES METRICS LOGS].each do |signal|
@@ -162,6 +165,17 @@ module SolarWindsAPM
         "[#{name}/#{__method__}] The service name component of SW_APM_SERVICE_KEY is deprecated and will be removed in a future release. " \
           'Set the service name with OTEL_SERVICE_NAME or service.name in OTEL_RESOURCE_ATTRIBUTES instead.'
       end
+    end
+
+    ##
+    # configured_resource_service_name
+    #
+    # The service.name given with in-code RESOURCE_ATTRIBUTES (a Resource or a Hash), or nil.
+    #
+    def self.configured_resource_service_name
+      attributes = @@config_map[RESOURCE_ATTRIBUTES]
+      attributes = attributes.attribute_enumerator.to_h if attributes.instance_of?(::OpenTelemetry::SDK::Resources::Resource)
+      attributes['service.name']&.to_s if attributes.instance_of?(Hash)
     end
 
     ##
