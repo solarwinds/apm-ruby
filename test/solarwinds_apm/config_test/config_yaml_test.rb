@@ -29,7 +29,7 @@ describe 'Config YAML Test' do
 
   before do
     @env_keys = %w[SW_APM_CONFIG_RUBY SW_APM_COLLECTOR SW_APM_TRIGGER_TRACING_MODE SW_APM_DEBUG_LEVEL OTEL_LOG_LEVEL SW_APM_TAG_SQL
-                   SW_APM_SERVICE_KEY TEST_TRACING_ENABLED]
+                   SW_APM_SERVICE_KEY TEST_TRACING_ENABLED TEST_UNSET_TRACING]
     @original_env = ENV.to_h.slice(*@env_keys)
     @env_keys.each { |k| ENV.delete(k) }
     @config_keys = %i[service_key tracing_mode trigger_tracing_mode transaction_settings tag_sql log_traceId]
@@ -62,6 +62,27 @@ describe 'Config YAML Test' do
     File.chmod(0o644, path)
     ENV['SW_APM_CONFIG_RUBY'] = path
     capture_logs(:warn) { SolarWindsAPM::Config.load_config_file }
+  end
+
+  it 'defaults tracing to disabled when it is null or its environment variable is unset' do
+    yaml = <<~YAML
+      tracer_provider:
+        sampler:
+          swo_http:
+            transaction_settings:
+              - tracing: ${TEST_UNSET_TRACING}
+                regex: "/.*health.*/"
+              - tracing: null
+                regex: "metrics"
+              - regex: "traces"
+    YAML
+
+    assert_empty load_content('config.yaml', yaml)
+
+    assert_equal [{ tracing: :disabled, regexp: '.*health.*' }, { tracing: :disabled, regexp: 'metrics' }, { tracing: :disabled, regexp: 'traces' }],
+                 SolarWindsAPM::Config[:transaction_settings]
+    assert_equal [/.*health.*/, /metrics/, /traces/], SolarWindsAPM::Config[:disabled_regexps]
+    assert_nil SolarWindsAPM::Config[:enabled_regexps]
   end
 
   it 'maps the swo_http sampler settings of a YAML file' do
