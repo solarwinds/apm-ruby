@@ -97,29 +97,29 @@ module SolarWindsAPM
       @logger.debug { "[#{self.class}/#{__method__}] Starting settings request loop" }
       sleep_duration = GET_SETTING_DURATION
       loop do
-        response = fetch_with_timeout(@setting_url)
+        begin
+          response = fetch_with_timeout(@setting_url)
 
-        # Check for nil response from timeout
-        unless response.is_a?(Net::HTTPSuccess)
-          @logger.warn { "[#{self.class}/#{__method__}] Failed to retrieve settings due to timeout." }
-          next
+          if response.is_a?(Net::HTTPSuccess)
+            parsed = JSON.parse(response.body)
+
+            if update_settings(parsed)
+              # update the settings before the previous ones expire with some time to spare
+              expiry = (parsed['timestamp'].to_i + parsed['ttl'].to_i)
+              expiry_timeout = expiry - REQUEST_TIMEOUT - Time.now.to_i
+              sleep_duration = [0, expiry_timeout].max
+            else
+              @logger.warn { "[#{self.class}/#{__method__}] Retrieved sampling settings are invalid. Ensure proper configuration." }
+            end
+          else
+            # Check for nil response from timeout
+            @logger.warn { "[#{self.class}/#{__method__}] Failed to retrieve settings due to timeout." }
+          end
+        rescue JSON::ParserError => e
+          @logger.warn { "[#{self.class}/#{__method__}] JSON parsing error: #{e.message}" }
+        rescue StandardError => e
+          @logger.warn { "[#{self.class}/#{__method__}] Failed to retrieve sampling settings (#{e.message}), tracing will be disabled until valid ones are available." }
         end
-
-        parsed = JSON.parse(response.body)
-
-        if update_settings(parsed)
-          # update the settings before the previous ones expire with some time to spare
-          expiry = (parsed['timestamp'].to_i + parsed['ttl'].to_i)
-          expiry_timeout = expiry - REQUEST_TIMEOUT - Time.now.to_i
-          sleep_duration = [0, expiry_timeout].max
-        else
-          @logger.warn { "[#{self.class}/#{__method__}] Retrieved sampling settings are invalid. Ensure proper configuration." }
-        end
-      rescue JSON::ParserError => e
-        @logger.warn { "[#{self.class}/#{__method__}] JSON parsing error: #{e.message}" }
-      rescue StandardError => e
-        @logger.warn { "[#{self.class}/#{__method__}] Failed to retrieve sampling settings (#{e.message}), tracing will be disabled until valid ones are available." }
-      ensure
         sleep(sleep_duration)
       end
     end

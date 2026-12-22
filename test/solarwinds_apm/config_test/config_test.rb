@@ -7,7 +7,7 @@ require 'minitest_helper'
 require './lib/solarwinds_apm/config'
 
 describe 'Config Test' do
-  describe 'general checking on []=' do
+  describe 'general checking on initialize' do
     # this load the default config
     # oboe_init_options_test.rb also test if env override the config file, but not include below key
     before do
@@ -33,7 +33,7 @@ describe 'Config Test' do
     end
 
     it 'resets the settings changed before initialization' do
-      SolarWindsAPM::Config[:transaction_settings] = [{ regexp: '/healthcheck' }]
+      set_sw_config(:transaction_settings, [{ regexp: '/healthcheck' }])
       SolarWindsAPM::Config.initialize
 
       assert_nil SolarWindsAPM::Config[:transaction_settings]
@@ -41,11 +41,11 @@ describe 'Config Test' do
     end
   end
 
-  describe '[]= key handling' do
+  describe 'store_config key handling' do
     it 'handles tracing_mode assignment' do
       original = ENV.fetch('SW_APM_TRACING_MODE', nil)
       ENV.delete('SW_APM_TRACING_MODE')
-      SolarWindsAPM::Config[:tracing_mode] = :enabled
+      set_sw_config(:tracing_mode, :enabled)
       assert_equal :enabled, SolarWindsAPM::Config[:tracing_mode]
     ensure
       if original
@@ -58,7 +58,7 @@ describe 'Config Test' do
     it 'handles trigger_tracing_mode assignment' do
       original = ENV.fetch('SW_APM_TRIGGER_TRACING_MODE', nil)
       ENV.delete('SW_APM_TRIGGER_TRACING_MODE')
-      SolarWindsAPM::Config[:trigger_tracing_mode] = :enabled
+      set_sw_config(:trigger_tracing_mode, :enabled)
       assert_equal :enabled, SolarWindsAPM::Config[:trigger_tracing_mode]
     ensure
       if original
@@ -70,77 +70,69 @@ describe 'Config Test' do
 
     it 'handles transaction_settings with disabled regexp' do
       settings = [{ regexp: '/health', tracing: :disabled }]
-      SolarWindsAPM::Config[:transaction_settings] = settings
+      set_sw_config(:transaction_settings, settings)
       assert_equal [Regexp.new('/health')], SolarWindsAPM::Config[:disabled_regexps]
     end
 
     it 'handles transaction_settings with enabled regexp' do
       settings = [{ regexp: '/api', tracing: :enabled }]
-      SolarWindsAPM::Config[:transaction_settings] = settings
+      set_sw_config(:transaction_settings, settings)
       assert_equal [Regexp.new('/api')], SolarWindsAPM::Config[:enabled_regexps]
     end
 
     it 'handles empty transaction_settings' do
-      SolarWindsAPM::Config[:transaction_settings] = []
+      set_sw_config(:transaction_settings, [])
       assert_nil SolarWindsAPM::Config[:enabled_regexps]
       assert_nil SolarWindsAPM::Config[:disabled_regexps]
     end
 
     it 'handles non-array transaction_settings' do
-      SolarWindsAPM::Config[:transaction_settings] = 'invalid'
+      set_sw_config(:transaction_settings, 'invalid')
       assert_nil SolarWindsAPM::Config[:enabled_regexps]
       assert_nil SolarWindsAPM::Config[:disabled_regexps]
     end
 
     it 'handles transaction_settings with Regexp object' do
       settings = [{ regexp: %r{/health}, tracing: :disabled }]
-      SolarWindsAPM::Config[:transaction_settings] = settings
+      set_sw_config(:transaction_settings, settings)
       assert_equal [%r{/health}], SolarWindsAPM::Config[:disabled_regexps]
     end
 
     it 'handles transaction_settings with invalid regexp string' do
       settings = [{ regexp: '(invalid[', tracing: :disabled }]
-      SolarWindsAPM::Config[:transaction_settings] = settings
+      set_sw_config(:transaction_settings, settings)
       # Invalid regexp is ignored, so disabled_regexps should be nil
       assert_nil SolarWindsAPM::Config[:disabled_regexps]
     end
 
     it 'handles transaction_settings with empty regexp string' do
       settings = [{ regexp: '', tracing: :disabled }]
-      SolarWindsAPM::Config[:transaction_settings] = settings
+      set_sw_config(:transaction_settings, settings)
       # Empty regexp string is filtered out
       assert_nil SolarWindsAPM::Config[:disabled_regexps]
     end
 
     it 'handles transaction_settings with empty Regexp' do
       settings = [{ regexp: Regexp.new(''), tracing: :disabled }]
-      SolarWindsAPM::Config[:transaction_settings] = settings
+      set_sw_config(:transaction_settings, settings)
       # Empty Regexp (inspects as //) is filtered out
       assert_nil SolarWindsAPM::Config[:disabled_regexps]
     end
 
     it 'handles transaction_settings without tracing key' do
       settings = [{ regexp: '/test' }]
-      SolarWindsAPM::Config[:transaction_settings] = settings
+      set_sw_config(:transaction_settings, settings)
       # No tracing key defaults to disabled
       assert_equal [Regexp.new('/test')], SolarWindsAPM::Config[:disabled_regexps]
     end
-
-    it 'handles generic key assignment' do
-      SolarWindsAPM::Config[:custom_key] = 'custom_value'
-      assert_equal 'custom_value', SolarWindsAPM::Config[:custom_key]
-    end
   end
 
-  describe 'update! and merge!' do
-    it 'updates config with hash data' do
-      SolarWindsAPM::Config.update!({ test_update_key: 'test_value' })
-      assert_equal 'test_value', SolarWindsAPM::Config[:test_update_key]
-    end
-
-    it 'merge! is an alias for update!' do
-      SolarWindsAPM::Config[:test_merge_key] = 'test_value'
-      assert_equal 'test_value', SolarWindsAPM::Config[:test_merge_key]
+  describe 'programmatic setting' do
+    it 'does not allow applications to set the config' do
+      %i[[]= update! merge! store_config].each do |method|
+        refute_respond_to SolarWindsAPM::Config, method
+      end
+      assert_raises(NoMethodError) { SolarWindsAPM::Config[:tracing_mode] = :disabled }
     end
   end
 
@@ -152,7 +144,7 @@ describe 'Config Test' do
 
     it 'does not log the service key' do
       original = SolarWindsAPM::Config[:service_key]
-      SolarWindsAPM::Config[:service_key] = 'secret-api-token:my-service'
+      set_sw_config(:service_key, 'secret-api-token:my-service')
       messages = []
       SolarWindsAPM.logger.stub(:debug, ->(message = nil, &block) { messages << (block ? block.call : message) }) do
         SolarWindsAPM::Config.print_config
@@ -161,7 +153,7 @@ describe 'Config Test' do
       refute(messages.any? { |m| m.include?('secret-api-token') })
       assert_includes messages, '[SolarWindsAPM::Config/print_config] Config Key/Value: service_key, [REDACTED]'
     ensure
-      SolarWindsAPM::Config[:service_key] = original
+      set_sw_config(:service_key, original)
     end
   end
 end

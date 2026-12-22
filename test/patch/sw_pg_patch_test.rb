@@ -13,7 +13,7 @@ describe 'pg patch test' do
   puts "\n\033[1m=== TEST RUN PG PATCH TEST: #{RUBY_VERSION} #{File.basename(__FILE__)} #{Time.now.strftime('%Y-%m-%d %H:%M')} ===\033[0m\n"
 
   it 'places OTel patch before PG::Connection in ancestors when tag_sql is false' do
-    SolarWindsAPM::Config[:tag_sql] = false
+    set_sw_config(:tag_sql, false)
     SolarWindsAPM::OTelConfig.initialize
 
     client_ancestors = PG::Connection.ancestors

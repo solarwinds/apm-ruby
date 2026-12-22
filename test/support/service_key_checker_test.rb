@@ -18,8 +18,8 @@ describe 'ServiceKeyCheckerTest' do
     ENV.delete('SW_APM_SERVICE_KEY')
     ENV.delete('OTEL_SERVICE_NAME')
     ENV.delete('OTEL_RESOURCE_ATTRIBUTES')
-    SolarWindsAPM::Config[:service_key]       = nil
-    SolarWindsAPM::Config[:otel_service_name] = nil
+    set_sw_config(:service_key, nil)
+    set_sw_config(:otel_service_name, nil)
   end
 
   after do
@@ -34,29 +34,28 @@ describe 'ServiceKeyCheckerTest' do
 
   it 'accepts valid token:service format and rejects malformed service keys' do
     ENV['SW_APM_SERVICE_KEY'] = nil
-    SolarWindsAPM::Config[:service_key] = nil
+    set_sw_config(:service_key, nil)
 
     service_key_checker = SolarWindsAPM::ServiceKeyChecker.new('ssl', false)
     _(service_key_ok?(service_key_checker.token)).must_equal false
 
-    SolarWindsAPM::Config[:service_key] = '22222222-2222-2222-2222-222222222222:service'
+    set_sw_config(:service_key, '22222222-2222-2222-2222-222222222222:service')
     service_key_checker = SolarWindsAPM::ServiceKeyChecker.new('ssl', false)
     _(service_key_ok?(service_key_checker.token)).must_equal true
 
-    SolarWindsAPM::Config[:service_key] = 'CWoadXY66FXNd_e5u3nabLZ1KByYZRTi1yWJg2AcD6MHo1AA42UstbipfHfx6Hnl-821ARq'
+    set_sw_config(:service_key, 'CWoadXY66FXNd_e5u3nabLZ1KByYZRTi1yWJg2AcD6MHo1AA42UstbipfHfx6Hnl-821ARq')
     service_key_checker = SolarWindsAPM::ServiceKeyChecker.new('ssl', false)
     _(service_key_ok?(service_key_checker.token)).must_equal false
 
-    SolarWindsAPM::Config[:service_key] = 'CWoadXY66FXNd_e5u3nabLZ1KByYZRTi1yWJg2AcD6MHo1AA42UstbipfHfx6Hnl-821ARq:'
+    set_sw_config(:service_key, 'CWoadXY66FXNd_e5u3nabLZ1KByYZRTi1yWJg2AcD6MHo1AA42UstbipfHfx6Hnl-821ARq:')
     service_key_checker = SolarWindsAPM::ServiceKeyChecker.new('ssl', false)
     _(service_key_ok?(service_key_checker.token)).must_equal false
 
-    SolarWindsAPM::Config[:service_key] =
-      'CWoadXY66FXNd_e5u3nabLZ1KByYZRTi1yWJg2AcD6MHo1AA42UstbipfHfx6Hnl-821ARq:service'
+    set_sw_config(:service_key, 'CWoadXY66FXNd_e5u3nabLZ1KByYZRTi1yWJg2AcD6MHo1AA42UstbipfHfx6Hnl-821ARq:service')
     service_key_checker = SolarWindsAPM::ServiceKeyChecker.new('ssl', false)
     _(service_key_ok?(service_key_checker.token)).must_equal true
 
-    SolarWindsAPM::Config[:service_key] = nil
+    set_sw_config(:service_key, nil)
 
     ENV['SW_APM_SERVICE_KEY'] = 'blabla'
     service_key_checker = SolarWindsAPM::ServiceKeyChecker.new('ssl', false)

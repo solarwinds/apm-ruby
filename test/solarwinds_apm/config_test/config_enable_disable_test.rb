@@ -155,12 +155,12 @@ describe 'Config Enable Disable Test' do
     end
   end
 
-  describe 'enable_disable_config tested via []= assignment' do
+  describe 'enable_disable_config tested via store_config' do
     it 'uses env var when valid enabled/disabled value' do
       original = ENV.fetch('SW_APM_TRIGGER_TRACING_MODE', nil)
       ENV['SW_APM_TRIGGER_TRACING_MODE'] = 'disabled'
 
-      SolarWindsAPM::Config[:trigger_tracing_mode] = :enabled
+      set_sw_config(:trigger_tracing_mode, :enabled)
       assert_equal :disabled, SolarWindsAPM::Config[:trigger_tracing_mode]
     ensure
       if original
@@ -174,7 +174,7 @@ describe 'Config Enable Disable Test' do
       original = ENV.fetch('SW_APM_TRIGGER_TRACING_MODE', nil)
       ENV['SW_APM_TRIGGER_TRACING_MODE'] = 'invalid_value'
 
-      SolarWindsAPM::Config[:trigger_tracing_mode] = :enabled
+      set_sw_config(:trigger_tracing_mode, :enabled)
       assert_equal :enabled, SolarWindsAPM::Config[:trigger_tracing_mode]
     ensure
       if original
@@ -188,7 +188,7 @@ describe 'Config Enable Disable Test' do
       original = ENV.fetch('SW_APM_TAG_SQL', nil)
       ENV['SW_APM_TAG_SQL'] = 'true'
 
-      SolarWindsAPM::Config[:tag_sql] = false
+      set_sw_config(:tag_sql, false)
       assert_equal true, SolarWindsAPM::Config[:tag_sql]
     ensure
       if original
@@ -202,7 +202,7 @@ describe 'Config Enable Disable Test' do
       original = ENV.fetch('SW_APM_TAG_SQL', nil)
       ENV['SW_APM_TAG_SQL'] = 'invalid_bool'
 
-      SolarWindsAPM::Config[:tag_sql] = true
+      set_sw_config(:tag_sql, true)
       assert_equal false, SolarWindsAPM::Config[:tag_sql]
     ensure
       if original
@@ -216,7 +216,7 @@ describe 'Config Enable Disable Test' do
       original = ENV.fetch('SW_APM_TRIGGER_TRACING_MODE', nil)
       ENV.delete('SW_APM_TRIGGER_TRACING_MODE')
 
-      SolarWindsAPM::Config[:trigger_tracing_mode] = :disabled
+      set_sw_config(:trigger_tracing_mode, :disabled)
       assert_equal :disabled, SolarWindsAPM::Config[:trigger_tracing_mode]
     ensure
       if original
@@ -230,7 +230,7 @@ describe 'Config Enable Disable Test' do
       original = ENV.fetch('SW_APM_TRIGGER_TRACING_MODE', nil)
       ENV.delete('SW_APM_TRIGGER_TRACING_MODE')
 
-      SolarWindsAPM::Config[:trigger_tracing_mode] = 'invalid_string'
+      set_sw_config(:trigger_tracing_mode, 'invalid_string')
       assert_equal :enabled, SolarWindsAPM::Config[:trigger_tracing_mode]
     ensure
       if original
