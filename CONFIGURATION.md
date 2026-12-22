@@ -144,8 +144,7 @@ OpenTelemetry instrumentation libraries can also be programmatically configured 
 
 > [!IMPORTANT]
 > Starting with version 8.0.0, OpenTelemetry instrumentation options and resource attributes passed to `SolarWindsAPM::OTelConfig.initialize_with_config` are the only settings that can be configured programmatically. `SolarWindsAPM::Config[]=`, `SolarWindsAPM::Config.update!`, and `SolarWindsAPM::Config.merge!` no longer change any setting and only log a warning. Use environment variables or the [configuration file](#configuration-file) for the other settings.
-
-> [!IMPORTANT]
+>
 > Programmatic configuration requires disabling auto-configuration: `export SW_APM_AUTO_CONFIGURE=false`
 
 Below is an example that sets the service key and disables auto-configuration via environment variables, then programmatically disables Dalli instrumentation and sets the Rack instrumentation to capture certain headers as Span attributes:
