@@ -225,7 +225,7 @@ end
 ### Configuration Access
 
 ```ruby
-# Read config (settings come from environment variables or the YAML config file; there is no public setter)
+# Read config (settings come from environment variables or the YAML config file; the public setters only log a warning)
 value = SolarWindsAPM::Config[:key]
 
 # Environment variables take precedence

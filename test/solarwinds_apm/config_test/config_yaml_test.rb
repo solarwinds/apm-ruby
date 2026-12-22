@@ -269,7 +269,7 @@ describe 'Config YAML Test' do
     it "warns and does not load #{filename}" do
       set_sw_config(:service_key, nil)
 
-      warnings = load_content(filename, "SolarWindsAPM::Config[:config_file_marker] = 'ruby'\n#{sampler_yaml}")
+      warnings = load_content(filename, "SolarWindsAPM::Config.send(:store_config, :config_file_marker, 'ruby')\n#{sampler_yaml}")
 
       assert_nil SolarWindsAPM::Config[:config_file_marker]
       assert_nil SolarWindsAPM::Config[:service_key]

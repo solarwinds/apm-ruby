@@ -12,7 +12,7 @@ describe 'Config File Selection Test' do
   describe '#load_config_file' do
     def write_config(path, marker)
       FileUtils.mkdir_p(File.dirname(path))
-      File.write(path, "SolarWindsAPM::Config[:config_file_marker] = '#{marker}'\n")
+      File.write(path, "SolarWindsAPM::Config.send(:store_config, :config_file_marker, '#{marker}')\n")
       File.chmod(0o644, path)
       path
     end

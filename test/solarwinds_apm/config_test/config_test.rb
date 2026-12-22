@@ -128,11 +128,26 @@ describe 'Config Test' do
   end
 
   describe 'programmatic setting' do
-    it 'does not allow applications to set the config' do
-      %i[[]= update! merge! store_config].each do |method|
-        refute_respond_to SolarWindsAPM::Config, method
+    it 'warns and changes nothing when a former setter is called' do
+      SolarWindsAPM::Config.initialize
+      warnings = []
+
+      SolarWindsAPM.logger.stub(:warn, ->(message = nil, &block) { warnings << (block ? block.call : message) }) do
+        SolarWindsAPM::Config[:service_key] = 'secret-api-token:my-service'
+        SolarWindsAPM::Config.update!({ tracing_mode: :disabled })
+        SolarWindsAPM::Config.merge!({ tag_sql: true })
       end
-      assert_raises(NoMethodError) { SolarWindsAPM::Config[:tracing_mode] = :disabled }
+
+      %i[service_key tracing_mode tag_sql].each { |key| assert_nil SolarWindsAPM::Config[key] }
+      hint = 'is not used. Use environment variables or the configuration file set by SW_APM_CONFIG_RUBY instead.'
+      assert_equal ["SolarWindsAPM::Config[]= #{hint}",
+                    "SolarWindsAPM::Config.update! #{hint}",
+                    "SolarWindsAPM::Config.merge! #{hint}"],
+                   warnings
+    end
+
+    it 'does not expose store_config' do
+      refute_respond_to SolarWindsAPM::Config, :store_config
     end
   end
 

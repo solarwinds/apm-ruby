@@ -204,7 +204,7 @@ def clean_old_setting
   ENV.delete('SW_APM_ENABLED')
 end
 
-# SolarWindsAPM::Config has no public setter, so store the setting the way the configuration file does
+# The public setters of SolarWindsAPM::Config only log a warning, so store the setting the way the configuration file does
 def set_sw_config(key, value)
   SolarWindsAPM::Config.send(:store_config, key, value)
 end

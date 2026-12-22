@@ -214,7 +214,21 @@ module SolarWindsAPM
       @@config[key.to_sym]
     end
 
-    ####### Below are private methods are not customer facing #######
+    ##
+    # The former setters are kept so that applications still calling them don't fail.
+    # They change nothing and only log a warning, without the values, which may include the service key.
+    #
+    def self.[]=(key, _value)
+      SolarWindsAPM.logger.warn { "SolarWindsAPM::Config[]= is not used. Use environment variables or the configuration file set by SW_APM_CONFIG_RUBY instead." }
+    end
+
+    def self.update!(_data)
+      SolarWindsAPM.logger.warn { "SolarWindsAPM::Config.update! is not used. Use environment variables or the configuration file set by SW_APM_CONFIG_RUBY instead." }
+    end
+
+    def self.merge!(_data)
+      SolarWindsAPM.logger.warn { "SolarWindsAPM::Config.merge! is not used. Use environment variables or the configuration file set by SW_APM_CONFIG_RUBY instead." }
+    end
 
     ##
     # store_config
