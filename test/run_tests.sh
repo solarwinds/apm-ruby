@@ -8,6 +8,7 @@
 # Usage: test/run_tests.sh [options]
 # Options:
 #   -v, --verbose  - Print all log messages and the output of every test file
+#   -w, --worker N - Run N test files in parallel (default: number of CPUs)
 #   -h, --help     - Show help
 #
 
@@ -21,21 +22,31 @@ failed_tests=0
 skipped_tests=0
 test_pattern="*_test.rb"
 verbose=false
+workers=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
 
-for arg in "$@"; do
-    case "$arg" in
+while [[ $# -gt 0 ]]; do
+    case "$1" in
         -v|--verbose)
             verbose=true
             ;;
+        -w|--worker)
+            if [[ ! ${2-} =~ ^[1-9][0-9]*$ ]]; then
+                echo "$1 requires a positive number (see --help)" >&2
+                exit 1
+            fi
+            workers=$2
+            shift
+            ;;
         -h|--help)
-            echo "Usage: test/run_tests.sh [-v|--verbose] [-h|--help]"
+            echo "Usage: test/run_tests.sh [-v|--verbose] [-w|--worker N] [-h|--help]"
             exit 0
             ;;
         *)
-            echo "Unknown option: $arg (see --help)" >&2
+            echo "Unknown option: $1 (see --help)" >&2
             exit 1
             ;;
     esac
+    shift
 done
 
 # Arrays to track test results
@@ -98,24 +109,15 @@ check_test_result() {
     fi
 }
 
-# Function to run a single test file
+# Runs in a worker process. Only the parent prints, so the output of parallel
+# test files does not interleave: the worker saves it and reports start and finish.
 run_test_file() {
     local test_file="$1"
-    local relative_path=${test_file#test/}
+    local status=0
 
-    log_message "Running: $relative_path"
-
-    # Capture both stdout and stderr
-    local output
-    local status
-
-    if output=$(SIMPLECOV_COMMAND_NAME="$test_file" bundle exec ruby -I test "$test_file" 2>&1); then
-        status=0
-    else
-        status=$?
-    fi
-
-    check_test_result "$relative_path" "$output" "$status"
+    echo "start $test_file"
+    SIMPLECOV_COMMAND_NAME="$test_file" bundle exec ruby -I test "$test_file" > "$results_dir/${test_file//\//_}" 2>&1 || status=$?
+    echo "done $test_file $status"
 }
 
 # Setup logging
@@ -137,17 +139,36 @@ test_files=$(find test -name "$test_pattern" -type f | sort)
 # Count total files to run
 total_files=$(echo "$test_files" | wc -l | tr -d ' ')
 log_message "Found $total_files test files to run"
+log_message "Workers: $workers"
 
-# Run each test file
+results_dir=$(mktemp -d)
+trap 'rm -rf "$results_dir"' EXIT
+export results_dir
+export -f run_test_file
+
+# Run the test files, $workers at a time
 # test_files=(test/solarwinds_apm/init_test/init_1_test.rb)
-current_file=0
 draw_progress
-for test_file in $test_files; do
-    current_file=$((current_file + 1))
-    log_message "[$current_file/$total_files] Processing: $test_file"
-    run_test_file "$test_file"
-    draw_progress
-done
+while read -r event test_file status; do
+    if [[ $event == start ]]; then
+        log_message "Running: ${test_file#test/}"
+    else
+        check_test_result "${test_file#test/}" "$(cat "$results_dir/${test_file//\//_}")" "$status"
+        log_message "[$total_tests/$total_files] Finished: $test_file"
+        draw_progress
+    fi
+done < <(printf '%s\n' $test_files | xargs -n 1 -P "$workers" bash -c 'run_test_file "$1"' _)
+clear_progress
+
+if [[ $total_tests -ne $total_files ]]; then
+    exit_status=1
+    echo "❌ Only $total_tests of $total_files test files finished"
+fi
+
+# Every test process rewrites the coverage report as it exits, so parallel runs
+# can leave it incomplete. Rebuild it once from all the saved results.
+SIMPLECOV_COMMAND_NAME="run_tests" bundle exec ruby -e 'require "./test/simplecov_helper"' ||
+    echo "⚠️  Could not rebuild the coverage report" >&2
 
 # Generate summary
 log_message ""
