@@ -269,7 +269,11 @@ module SolarWindsAPM
       self[:service_key]          = service_key.to_s unless service_key.nil?
       self[:tracing_mode]         = modes.fetch(tracing, tracing) unless tracing.nil?
       self[:trigger_tracing_mode] = modes.fetch(trigger_tracing, trigger_tracing) unless trigger_tracing.nil?
-      self[:transaction_settings] = map_transaction_settings(transaction_settings) unless transaction_settings.nil?
+      unless transaction_settings.nil?
+        settings = map_transaction_settings(transaction_settings)
+        @@config[:transaction_settings] = settings.compact
+        compile_settings(settings, skip_nil: true)
+      end
 
       # The collector has no config key, it is only read from the environment variable
       ENV['SW_APM_COLLECTOR'] = collector.to_s if ENV['SW_APM_COLLECTOR'].to_s.empty? && !collector.nil?
@@ -279,7 +283,9 @@ module SolarWindsAPM
     # e.g. { 'tracing' => 'disabled', 'regex' => '/.*health.*/' } to { tracing: :disabled, regexp: '.*health.*' }
     # The enclosing slashes are regex delimiters, not part of the pattern.
     def self.map_transaction_settings(settings)
-      Array(settings).grep(Hash).map do |setting|
+      Array(settings).map do |setting|
+        next unless setting.is_a?(Hash)
+
         tracing = setting['tracing'].to_s
         { tracing: tracing.empty? ? :disabled : tracing.to_sym,
           regexp: setting['regex'].to_s.sub(%r{\A/(.*)/\z}m, '\1') }
@@ -287,7 +293,7 @@ module SolarWindsAPM
     end
     private_class_method :map_transaction_settings
 
-    def self.compile_settings(settings)
+    def self.compile_settings(settings, skip_nil: false)
       if !settings.is_a?(Array) || settings.empty?
         reset_regexps
         return
@@ -295,6 +301,8 @@ module SolarWindsAPM
 
       # `tracing: disabled` is the default for missing, nil and empty values; other unsupported values are ignored
       result = settings.each.with_index(1).each_with_object({ enabled: [], disabled: [] }) do |(setting, position), acc|
+        next if skip_nil && setting.nil?
+
         if setting[:tracing] == :enabled
           acc[:enabled] << [setting, position]
         elsif setting[:tracing].to_s.empty? || setting[:tracing] == :disabled
