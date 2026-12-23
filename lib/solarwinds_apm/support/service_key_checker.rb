@@ -50,31 +50,22 @@ module SolarWindsAPM
     private
 
     # precedence: in-code service.name > OTEL_SERVICE_NAME > OTEL_RESOURCE_ATTRIBUTES > (deprecated) service_key > unknown_service
-    # The resolved name is written back to OTEL_SERVICE_NAME, so exported spans, sampling and log correlation all use it.
     def resolve_service_name(key_service_name)
-      candidates = [@configured_service_name, fetch_otel_service_name, fetch_otel_resource_service_name, key_service_name]
-      service_name = first_valid_service_name(candidates)
+      candidates = [@configured_service_name, fetch_otel_service_name, fetch_otel_resource_service_name]
+      explicit_name = candidates.find { |candidate| !candidate.strip.empty? }
+      service_name = transform_service_name(explicit_name || key_service_name)
 
-      if service_name.nil?
-        SolarWindsAPM.logger.warn do
-          "[#{self.class}/#{__method__}] No service name configured. Using #{DEFAULT_SERVICE_NAME}. Set OTEL_SERVICE_NAME or service.name in OTEL_RESOURCE_ATTRIBUTES."
+      if service_name.empty?
+        unless explicit_name
+          SolarWindsAPM.logger.warn do
+            "[#{self.class}/#{__method__}] No service name configured. Using #{DEFAULT_SERVICE_NAME}. Set OTEL_SERVICE_NAME or service.name in OTEL_RESOURCE_ATTRIBUTES."
+          end
         end
         service_name = DEFAULT_SERVICE_NAME
       end
 
-      ENV['OTEL_SERVICE_NAME'] = service_name
+      ENV['OTEL_SERVICE_NAME'] = explicit_name || service_name
       service_name
-    end
-
-    # blank names, or names left empty by the transformation, fall through to the next source
-    def first_valid_service_name(candidates)
-      candidates.each do |candidate|
-        next if candidate.strip.empty?
-
-        service_name = transform_service_name(candidate)
-        return service_name unless service_name.empty?
-      end
-      nil
     end
 
     # since oboe_init_options init afte config, so [:service_key] will be present at this point
@@ -107,7 +98,7 @@ module SolarWindsAPM
       name_ = name_[0..254]
       if name_ != service_name
         SolarWindsAPM.logger.warn do
-          "[#{self.class}/#{__method__}] Service Name transformed from #{service_name} to #{name_}"
+          "[#{self.class}/#{__method__}] Sampler service name transformed from #{service_name} to #{name_}"
         end
       end
 

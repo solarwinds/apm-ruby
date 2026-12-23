@@ -41,7 +41,8 @@ module SolarWindsAPM
         return if otlp_endpoint.token.nil?
       end
 
-      ENV['OTEL_RESOURCE_ATTRIBUTES'] = "sw.apm.version=#{SolarWindsAPM::Version::STRING},sw.data.module=apm,service.name=#{ENV.fetch('OTEL_SERVICE_NAME', nil)}," + ENV['OTEL_RESOURCE_ATTRIBUTES'].to_s
+      service_name_attribute = is_lambda ? "service.name=#{ENV.fetch('OTEL_SERVICE_NAME', nil)}," : ''
+      ENV['OTEL_RESOURCE_ATTRIBUTES'] = "sw.apm.version=#{SolarWindsAPM::Version::STRING},sw.data.module=apm,#{service_name_attribute}" + ENV['OTEL_RESOURCE_ATTRIBUTES'].to_s
 
       # resource attributes
       mandatory_resource = SolarWindsAPM::ResourceDetector.detect
@@ -59,8 +60,7 @@ module SolarWindsAPM
         final_attributes = mandatory_resource.merge({})
       end
 
-      # the resolved name goes last so exported spans carry the same service.name the sampler requests settings for
-      final_attributes = final_attributes.merge(::OpenTelemetry::SDK::Resources::Resource.create('service.name' => otlp_endpoint.service_name)) unless otlp_endpoint.nil?
+      final_attributes = final_attributes.merge(::OpenTelemetry::SDK::Resources::Resource.create('service.name' => ENV.fetch('OTEL_SERVICE_NAME'))) unless otlp_endpoint.nil?
 
       # set gzip compression
       %w[TRACES METRICS LOGS].each do |signal|

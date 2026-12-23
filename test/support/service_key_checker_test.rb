@@ -275,13 +275,13 @@ describe 'ServiceKeyCheckerTest' do
     _(checker.service_name).must_equal 'my-chill-service'
   end
 
-  it 'writes the normalized service name back to OTEL_SERVICE_NAME' do
+  it 'preserves the explicit service name in OTEL_SERVICE_NAME' do
     ENV['SW_APM_SERVICE_KEY'] = 'CWoadXY66FXNd_e5u3nabLZ1KByYZRTi1yWJg2AcD6MHo1AA42UstbipfHfx6Hnl-821ARq'
     ENV['OTEL_SERVICE_NAME']  = 'Payments'
     checker = SolarWindsAPM::ServiceKeyChecker.new('ssl', false)
 
     _(checker.service_name).must_equal 'payments'
-    _(ENV.fetch('OTEL_SERVICE_NAME', nil)).must_equal 'payments'
+    _(ENV.fetch('OTEL_SERVICE_NAME', nil)).must_equal 'Payments'
   end
 
   it 'gives the in-code service name precedence over every environment source' do
@@ -291,7 +291,7 @@ describe 'ServiceKeyCheckerTest' do
     checker = SolarWindsAPM::ServiceKeyChecker.new('ssl', false, configured_service_name: 'In-Code Service')
 
     _(checker.service_name).must_equal 'in-codeservice'
-    _(ENV.fetch('OTEL_SERVICE_NAME', nil)).must_equal 'in-codeservice'
+    _(ENV.fetch('OTEL_SERVICE_NAME', nil)).must_equal 'In-Code Service'
 
     ENV['OTEL_SERVICE_NAME'] = 'env-service'
     checker = SolarWindsAPM::ServiceKeyChecker.new('ssl', false, configured_service_name: '')

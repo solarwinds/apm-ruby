@@ -235,14 +235,70 @@ describe 'OTelConfig response propagator resolution, initialization validation, 
       refute_includes @log_io.string, 'No service name configured'
     end
 
-    it 'uses the same normalized name for export, sampling and log correlation' do
+    it 'preserves OTEL_SERVICE_NAME for export and log correlation while normalizing sampling' do
       ENV['OTEL_SERVICE_NAME'] = 'Payments'
       sampler_config = initialize_otel_config
 
-      _(provider_service_name).must_equal 'payments'
+      _(provider_service_name).must_equal 'Payments'
       _(sampler_config[:service]).must_equal 'payments'
-      _(ENV.fetch('OTEL_SERVICE_NAME', nil)).must_equal 'payments'
-      assert_includes @log_io.string, 'Resolved service name: payments'
+      _(ENV.fetch('OTEL_SERVICE_NAME', nil)).must_equal 'Payments'
+      correlation = SolarWindsAPM::Config.stub(:[], :always) { SolarWindsAPM::API::CurrentTraceInfo::TraceInfo.new.hash_for_log }
+      assert_equal 'Payments', correlation['resource.service.name']
+      assert_includes @log_io.string, 'Resolved service name: Payments'
+    end
+
+    it 'preserves in-code resource names for export and log correlation while normalizing sampling' do
+      ENV['OTEL_SERVICE_NAME'] = 'Other Service'
+      sampler_config = initialize_otel_config do |config|
+        config['RESOURCE_ATTRIBUTES'] = { 'service.name' => 'In-Code Service' }
+      end
+
+      assert_equal 'In-Code Service', provider_service_name
+      assert_equal 'in-codeservice', sampler_config[:service]
+      assert_equal 'In-Code Service', ENV.fetch('OTEL_SERVICE_NAME')
+      correlation = SolarWindsAPM::Config.stub(:[], :always) { SolarWindsAPM::API::CurrentTraceInfo::TraceInfo.new.hash_for_log }
+      assert_equal 'In-Code Service', correlation['resource.service.name']
+      assert_includes @log_io.string, 'Resolved service name: In-Code Service'
+    end
+
+    it 'preserves service names in Resource objects' do
+      sampler_config = initialize_otel_config do |config|
+        config['RESOURCE_ATTRIBUTES'] = OpenTelemetry::SDK::Resources::Resource.create('service.name' => 'Resource Service')
+      end
+
+      assert_equal 'Resource Service', provider_service_name
+      assert_equal 'resourceservice', sampler_config[:service]
+      assert_equal 'Resource Service', ENV.fetch('OTEL_SERVICE_NAME')
+    end
+
+    it 'preserves OTEL_RESOURCE_ATTRIBUTES service names for export and log correlation' do
+      ENV['OTEL_RESOURCE_ATTRIBUTES'] = 'service.name=Billing-Service'
+      sampler_config = initialize_otel_config
+
+      assert_equal 'Billing-Service', provider_service_name
+      assert_equal 'billing-service', sampler_config[:service]
+      assert_equal 'Billing-Service', ENV.fetch('OTEL_SERVICE_NAME')
+      assert_includes @log_io.string, 'Resolved service name: Billing-Service'
+    end
+
+    it 'preserves explicit names even when they normalize to an empty sampler name' do
+      ENV['OTEL_SERVICE_NAME'] = '###'
+      sampler_config = initialize_otel_config
+
+      assert_equal '###', provider_service_name
+      assert_equal 'unknown_service', sampler_config[:service]
+      assert_equal '###', ENV.fetch('OTEL_SERVICE_NAME')
+      assert_includes @log_io.string, 'Resolved service name: ###'
+      refute_includes @log_io.string, 'No service name configured'
+    end
+
+    it 'does not insert service name delimiters into resource attributes' do
+      ENV['OTEL_SERVICE_NAME'] = 'Payments,custom.attribute=Injected'
+      sampler_config = initialize_otel_config
+
+      assert_equal 'Payments,custom.attribute=Injected', provider_service_name
+      assert_equal 'paymentscustom.attributeinjected', sampler_config[:service]
+      refute_match(/custom\.attribute=Injected/, ENV.fetch('OTEL_RESOURCE_ATTRIBUTES'))
     end
 
     it 'warns and uses the legacy service key suffix when no other name is set' do
