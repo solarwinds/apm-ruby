@@ -209,7 +209,7 @@ describe 'OTelConfig response propagator resolution, initialization validation, 
         OpenTelemetry::SDK::Trace::Samplers::ALWAYS_ON
       end
 
-      empty_resource = ::OpenTelemetry::SDK::Resources::Resource.create({})
+      empty_resource = OpenTelemetry::SDK::Resources::Resource.create({})
       SolarWindsAPM::ResourceDetector.stub(:detect, empty_resource) do
         SolarWindsAPM::HttpSampler.stub(:new, stub_sampler) do
           block ? SolarWindsAPM::OTelConfig.initialize_with_config(&block) : SolarWindsAPM::OTelConfig.initialize
@@ -310,7 +310,7 @@ describe 'OTelConfig response propagator resolution, initialization validation, 
       expected_warning = '[SolarWindsAPM::OTelConfig/warn_service_key_service_name_deprecated] ' \
                          'The service name component of SW_APM_SERVICE_KEY is deprecated and will be removed in a future release. ' \
                          'Set the service name with OTEL_SERVICE_NAME or service.name in OTEL_RESOURCE_ATTRIBUTES instead.'
-      assert_equal [expected_warning], warnings.grep(/\A\[SolarWindsAPM::OTelConfig\/warn_service_key_service_name_deprecated\]/)
+      assert_equal [expected_warning], warnings.grep(%r{\A\[SolarWindsAPM::OTelConfig/warn_service_key_service_name_deprecated\]})
       assert_equal 'legacy-service', provider_service_name
       assert_equal 'legacy-service', sampler_config.fetch(:service)
     end

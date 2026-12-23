@@ -48,13 +48,13 @@ module SolarWindsAPM
       mandatory_resource = SolarWindsAPM::ResourceDetector.detect
       additional_attributes = @@config_map[RESOURCE_ATTRIBUTES]
       if additional_attributes
-        if additional_attributes.instance_of?(::OpenTelemetry::SDK::Resources::Resource)
-          final_attributes = mandatory_resource.merge(additional_attributes)
-        elsif additional_attributes.instance_of?(Hash)
-          final_attributes = mandatory_resource.merge(::OpenTelemetry::SDK::Resources::Resource.create(additional_attributes))
-        else
-          final_attributes = mandatory_resource.merge({})
-        end
+        final_attributes = if additional_attributes.instance_of?(::OpenTelemetry::SDK::Resources::Resource)
+                             mandatory_resource.merge(additional_attributes)
+                           elsif additional_attributes.instance_of?(Hash)
+                             mandatory_resource.merge(::OpenTelemetry::SDK::Resources::Resource.create(additional_attributes))
+                           else
+                             mandatory_resource.merge({})
+                           end
         @@config_map.delete(RESOURCE_ATTRIBUTES)
       else
         final_attributes = mandatory_resource.merge({})
