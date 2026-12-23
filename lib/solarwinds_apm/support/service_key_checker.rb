@@ -35,7 +35,8 @@ module SolarWindsAPM
       end
 
       token, _, key_service_name = parse_service_key(service_key)
-      if token.strip.empty?
+      token = token.strip
+      if token.empty?
         SolarWindsAPM.logger.error do
           "[#{self.class}/#{__method__}] SW_APM_SERVICE_KEY problem. API Token in wrong format. Masked token: #{token[0..3]}...#{token[-4..]}"
         end

@@ -81,7 +81,7 @@ To route telemetry from an OTel Collector in your environment to SolarWinds Obse
 
 #### Service Name
 
-Service-name precedence is `OTEL_SERVICE_NAME` > `service.name` in `OTEL_RESOURCE_ATTRIBUTES` > the deprecated suffix of the selected service key (for example, `my-service` in `api-token:my-service`) > `unknown_service` (with a warning).
+For non-Lambda deployments, service-name precedence is `service.name` in programmatic `RESOURCE_ATTRIBUTES` > `OTEL_SERVICE_NAME` > `service.name` in `OTEL_RESOURCE_ATTRIBUTES` > the deprecated suffix of the selected service key (for example, `my-service` in `api-token:my-service`) > `unknown_service` (with a warning).
 
 > [!WARNING]
 > Setting the service name in `SW_APM_SERVICE_KEY` (`<api-token>:<service-name>`) is deprecated and a warning is logged when it is used. It is still honored, but will be removed in a future release. Set `OTEL_SERVICE_NAME` or `service.name` in `OTEL_RESOURCE_ATTRIBUTES` instead.

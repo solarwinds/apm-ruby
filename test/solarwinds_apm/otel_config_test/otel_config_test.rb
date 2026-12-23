@@ -209,8 +209,11 @@ describe 'OTelConfig response propagator resolution, initialization validation, 
         OpenTelemetry::SDK::Trace::Samplers::ALWAYS_ON
       end
 
-      SolarWindsAPM::HttpSampler.stub(:new, stub_sampler) do
-        block ? SolarWindsAPM::OTelConfig.initialize_with_config(&block) : SolarWindsAPM::OTelConfig.initialize
+      empty_resource = ::OpenTelemetry::SDK::Resources::Resource.create({})
+      SolarWindsAPM::ResourceDetector.stub(:detect, empty_resource) do
+        SolarWindsAPM::HttpSampler.stub(:new, stub_sampler) do
+          block ? SolarWindsAPM::OTelConfig.initialize_with_config(&block) : SolarWindsAPM::OTelConfig.initialize
+        end
       end
       sampler_config
     end
@@ -240,6 +243,20 @@ describe 'OTelConfig response propagator resolution, initialization validation, 
       _(sampler_config[:service]).must_equal 'payments'
       _(ENV.fetch('OTEL_SERVICE_NAME', nil)).must_equal 'payments'
       assert_includes @log_io.string, 'Resolved service name: payments'
+    end
+
+    it 'warns and uses the legacy service key suffix when no other name is set' do
+      ENV['SW_APM_SERVICE_KEY'] = "#{ENV.fetch('SW_APM_SERVICE_KEY')}:legacy-service"
+      warnings = []
+      capture_warning = ->(message = nil, &block) { warnings << (block ? block.call : message) }
+      sampler_config = SolarWindsAPM.logger.stub(:warn, capture_warning) { initialize_otel_config }
+
+      expected_warning = '[SolarWindsAPM::OTelConfig/warn_service_key_service_name_deprecated] ' \
+                         'The service name component of SW_APM_SERVICE_KEY is deprecated and will be removed in a future release. ' \
+                         'Set the service name with OTEL_SERVICE_NAME or service.name in OTEL_RESOURCE_ATTRIBUTES instead.'
+      assert_equal [expected_warning], warnings.grep(/\A\[SolarWindsAPM::OTelConfig\/warn_service_key_service_name_deprecated\]/)
+      assert_equal 'legacy-service', provider_service_name
+      assert_equal 'legacy-service', sampler_config.fetch(:service)
     end
 
     it 'falls back to unknown_service everywhere when OTEL_SERVICE_NAME is empty' do
