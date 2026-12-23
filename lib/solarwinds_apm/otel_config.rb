@@ -51,6 +51,8 @@ module SolarWindsAPM
           final_attributes = mandatory_resource.merge(additional_attributes)
         elsif additional_attributes.instance_of?(Hash)
           final_attributes = mandatory_resource.merge(::OpenTelemetry::SDK::Resources::Resource.create(additional_attributes))
+        else
+          final_attributes = mandatory_resource.merge({})
         end
         @@config_map.delete(RESOURCE_ATTRIBUTES)
       else
