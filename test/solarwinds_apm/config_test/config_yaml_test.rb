@@ -37,17 +37,17 @@ describe 'Config YAML Test' do
     @sw_level = SolarWindsAPM.logger.level
     @otel_level = OpenTelemetry.logger.level
     @tmpdir = File.realpath(Dir.mktmpdir('sw_apm_config'))
-    SolarWindsAPM::Config[:config_file_marker] = nil
+    set_sw_config(:config_file_marker, nil)
   end
 
   after do
     @env_keys.each { |k| ENV.delete(k) }
-    @original_config.each { |k, v| SolarWindsAPM::Config[k] = v }
+    @original_config.each { |k, v| set_sw_config(k, v) }
     ENV.update(@original_env)
     SolarWindsAPM.logger.level = @sw_level
     OpenTelemetry.logger.level = @otel_level
     FileUtils.rm_rf(@tmpdir)
-    SolarWindsAPM::Config[:config_file_marker] = nil
+    set_sw_config(:config_file_marker, nil)
   end
 
   def capture_logs(level, &test_block)
@@ -134,7 +134,7 @@ describe 'Config YAML Test' do
   end
 
   it 'keeps the current values of settings missing from the file' do
-    SolarWindsAPM::Config[:tracing_mode] = :disabled
+    set_sw_config(:tracing_mode, :disabled)
 
     assert_empty load_content('config.yaml', "tracer_provider:\n  sampler:\n    swo_http:\n      service_key: token:name\n")
 
@@ -223,7 +223,7 @@ describe 'Config YAML Test' do
 
   it 'applies the other settings when log_traceId has an invalid type' do
     [123, 1.5, [1], { 'a' => 1 }].each do |value|
-      SolarWindsAPM::Config[:service_key] = nil
+      set_sw_config(:service_key, nil)
       config = YAML.safe_load(sampler_yaml).merge('instrumentation/development' => { 'ruby' => { 'swo_logger' => { 'log_traceId' => value } } })
 
       assert_empty load_content('config.yaml', config.to_yaml)
@@ -294,7 +294,7 @@ describe 'Config YAML Test' do
   end
 
   it 'applies no setting when an environment variable reference is invalid' do
-    SolarWindsAPM::Config[:service_key] = nil
+    set_sw_config(:service_key, nil)
 
     warnings = load_content('config.yaml', "#{sampler_yaml}distribution:\n  solarwinds:\n    logging:\n      level: ${LEVEL:?error}\n")
 
@@ -311,9 +311,9 @@ describe 'Config YAML Test' do
 
   %w[config.rb config.json config].each do |filename|
     it "warns and does not load #{filename}" do
-      SolarWindsAPM::Config[:service_key] = nil
+      set_sw_config(:service_key, nil)
 
-      warnings = load_content(filename, "SolarWindsAPM::Config[:config_file_marker] = 'ruby'\n#{sampler_yaml}")
+      warnings = load_content(filename, "SolarWindsAPM::Config.send(:store_config, :config_file_marker, 'ruby')\n#{sampler_yaml}")
 
       assert_nil SolarWindsAPM::Config[:config_file_marker]
       assert_nil SolarWindsAPM::Config[:service_key]
@@ -323,7 +323,7 @@ describe 'Config YAML Test' do
   end
 
   it 'warns when no supported settings are found' do
-    SolarWindsAPM::Config[:service_key] = nil
+    set_sw_config(:service_key, nil)
 
     warnings = load_content('config.yaml', "tracer_provider: {}\n")
 

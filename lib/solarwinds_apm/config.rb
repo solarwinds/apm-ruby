@@ -13,10 +13,9 @@ require_relative 'support/yaml_env_substitution'
 
 module SolarWindsAPM
   ##
-  # This module exposes a nested configuration hash that can be used to
-  # configure and/or modify the functionality of the solarwinds_apm gem.
-  #
-  # Use SolarWindsAPM::Config.show to view the entire nested hash.
+  # This module holds the settings loaded from the configuration file set by SW_APM_CONFIG_RUBY.
+  # Settings are read-only for applications, e.g. SolarWindsAPM::Config[:tracing_mode];
+  # use environment variables or the configuration file to change them.
   #
   module Config
     LOG_LEVELS = { 'fatal' => ::Logger::FATAL, 'error' => ::Logger::ERROR, 'warn' => ::Logger::WARN,
@@ -103,13 +102,14 @@ module SolarWindsAPM
       sampler, log_level, sql_tag, log_trace_id = nodes
       apply_sampler_config(sampler) unless sampler.nil?
       @yaml_log_level = log_level unless log_level.nil?
-      self[:tag_sql]     = sql_tag unless sql_tag.nil?
-      self[:log_traceId] = { true => :traced, false => :never }.fetch(log_trace_id) { log_trace_id.to_s.to_sym } unless log_trace_id.nil?
+      store_config(:tag_sql, sql_tag) unless sql_tag.nil?
+      store_config(:log_traceId, { true => :traced, false => :never }.fetch(log_trace_id) { log_trace_id.to_s.to_sym }) unless log_trace_id.nil?
     rescue StandardError => e
       # Only log messages known not to quote the file content, which may contain the service key
       reason = e.class
       SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Failed to load #{config_file} as YAML: #{reason}. No configuration is applied." }
     end
+    private_class_method :load_yaml_config
 
     def self.set_log_level
       env_level = ENV.fetch('OTEL_LOG_LEVEL', '')
@@ -167,6 +167,7 @@ module SolarWindsAPM
 
       @@config[key] = value
     end
+    private_class_method :enable_disable_config
 
     def self.true?(obj)
       obj.to_s.casecmp('true').zero?
@@ -207,21 +208,8 @@ module SolarWindsAPM
     #
     def self.initialize
       @@config.clear
-      @@config[:transaction_name] = {}
-
       load_config_file
-
       print_config if SolarWindsAPM.logger.level.zero?
-    end
-
-    def self.update!(data)
-      data.each do |key, value|
-        self[key] = value
-      end
-    end
-
-    def self.merge!(data)
-      update!(data)
     end
 
     def self.[](key)
@@ -229,36 +217,45 @@ module SolarWindsAPM
     end
 
     ##
-    # []=
+    # The former setters are kept so that applications still calling them don't fail.
+    # They change nothing and only log a warning, without the values, which may include the service key.
     #
-    # Config variable assignment method.  Here we validate and store the
-    # assigned value(s) and trigger any secondary action needed.
+    def self.[]=(_key, _value)
+      SolarWindsAPM.logger.warn { 'SolarWindsAPM::Config[]= is not used. Use environment variables or the configuration file set by SW_APM_CONFIG_RUBY instead.' }
+    end
+
+    def self.update!(_data)
+      SolarWindsAPM.logger.warn { 'SolarWindsAPM::Config.update! is not used. Use environment variables or the configuration file set by SW_APM_CONFIG_RUBY instead.' }
+    end
+
+    def self.merge!(_data)
+      SolarWindsAPM.logger.warn { 'SolarWindsAPM::Config.merge! is not used. Use environment variables or the configuration file set by SW_APM_CONFIG_RUBY instead.' }
+    end
+
+    ##
+    # store_config
+    #
+    # Validates and stores a setting from the configuration file, and triggers any secondary action needed.
     # ENV always have higher precedence
+    # The value is frozen, nested values included, so that settings read through SolarWindsAPM::Config[]
+    # can't be changed in place, e.g. SolarWindsAPM::Config[:transaction_settings].clear raises FrozenError.
     #
-    def self.[]=(key, value)
+    def self.store_config(key, value)
       key = key.to_sym
-      @@config[key] = value
+      @@config[key] = deep_freeze(value)
 
       case key
       when :transaction_settings
         compile_settings(value)
-
       when :trigger_tracing_mode
         enable_disable_config('SW_APM_TRIGGER_TRACING_MODE', key, value, :enabled)
-
       when :tracing_mode
         enable_disable_config('', key, value, :enabled)
-
       when :tag_sql
         enable_disable_config('SW_APM_TAG_SQL', key, value, false, bool: true)
-
-      else
-        @@config[key.to_sym] = value
-
       end
     end
-
-    ####### Below are private methods are not customer facing #######
+    private_class_method :store_config
 
     # Maps the swo_http sampler settings to the keys used by the Ruby config file
     def self.apply_sampler_config(sampler)
@@ -266,10 +263,10 @@ module SolarWindsAPM
       service_key, collector, tracing, trigger_tracing, transaction_settings =
         sampler.values_at('service_key', 'collector', 'tracing_enabled', 'trigger_tracing_enabled', 'transaction_settings')
 
-      self[:service_key]          = service_key.to_s unless service_key.nil?
-      self[:tracing_mode]         = modes.fetch(tracing, tracing) unless tracing.nil?
-      self[:trigger_tracing_mode] = modes.fetch(trigger_tracing, trigger_tracing) unless trigger_tracing.nil?
-      self[:transaction_settings] = map_transaction_settings(transaction_settings) unless transaction_settings.nil?
+      store_config(:service_key, service_key.to_s) unless service_key.nil?
+      store_config(:tracing_mode, modes.fetch(tracing, tracing)) unless tracing.nil?
+      store_config(:trigger_tracing_mode, modes.fetch(trigger_tracing, trigger_tracing)) unless trigger_tracing.nil?
+      store_config(:transaction_settings, map_transaction_settings(transaction_settings)) unless transaction_settings.nil?
 
       # The collector has no config key, it is only read from the environment variable
       ENV['SW_APM_COLLECTOR'] = collector.to_s if ENV['SW_APM_COLLECTOR'].to_s.empty? && !collector.nil?
@@ -305,10 +302,20 @@ module SolarWindsAPM
         end
       end
 
-      SolarWindsAPM::Config[:enabled_regexps] = compile_regexp(result[:enabled])
-      SolarWindsAPM::Config[:disabled_regexps] = compile_regexp(result[:disabled])
+      @@config[:enabled_regexps] = deep_freeze(compile_regexp(result[:enabled]))
+      @@config[:disabled_regexps] = deep_freeze(compile_regexp(result[:disabled]))
     end
     private_class_method :compile_settings
+
+    # Freezes the value and, for arrays and hashes, every value they hold. Returns the value.
+    def self.deep_freeze(value)
+      case value
+      when Hash then value.each { |k, v| [k, v].each { |item| deep_freeze(item) } }
+      when Array then value.each { |v| deep_freeze(v) }
+      end
+      value.freeze
+    end
+    private_class_method :deep_freeze
 
     def self.compile_regexp(settings)
       regexp_regexp = compile_settings_regexp(settings)
@@ -338,8 +345,8 @@ module SolarWindsAPM
     private_class_method :compile_settings_regexp
 
     def self.reset_regexps
-      SolarWindsAPM::Config[:enabled_regexps] = nil
-      SolarWindsAPM::Config[:disabled_regexps] = nil
+      @@config[:enabled_regexps] = nil
+      @@config[:disabled_regexps] = nil
     end
     private_class_method :reset_regexps
   end

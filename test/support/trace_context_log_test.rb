@@ -19,13 +19,13 @@ describe 'Trace Context in Log Test' do
   end
 
   after do
-    SolarWindsAPM::Config[:log_traceId] = :never
+    set_sw_config(:log_traceId, :never)
     SolarWindsAPM.logger.level = Logger::INFO
   end
 
   it 'Logger includes trace context in debug output when log_traceId is :always' do
     SolarWindsAPM.logger.level = Logger::DEBUG
-    SolarWindsAPM::Config[:log_traceId] = :always
+    set_sw_config(:log_traceId, :always)
     SolarWindsAPM.logger.debug 'Sample debug message'
     @log_output.rewind
     assert_includes @log_output.read,
@@ -34,7 +34,7 @@ describe 'Trace Context in Log Test' do
 
   it 'Logger omits debug messages when log level is INFO' do
     SolarWindsAPM.logger.level = Logger::INFO
-    SolarWindsAPM::Config[:log_traceId] = :always
+    set_sw_config(:log_traceId, :always)
     SolarWindsAPM.logger.debug 'Sample debug message'
     @log_output.rewind
     assert_empty(@log_output.read)
@@ -42,7 +42,7 @@ describe 'Trace Context in Log Test' do
 
   it 'Logging gem omits trace context when log_traceId is :sampled and no active trace' do
     SolarWindsAPM.logger.level = Logger::DEBUG
-    SolarWindsAPM::Config[:log_traceId] = :sampled
+    set_sw_config(:log_traceId, :sampled)
     SolarWindsAPM.logger.debug 'Sample debug message'
     @log_output.rewind
     refute_includes(@log_output.read,
@@ -50,7 +50,7 @@ describe 'Trace Context in Log Test' do
   end
 
   it 'Logging gem includes trace context when log_traceId is :always' do
-    SolarWindsAPM::Config[:log_traceId] = :always
+    set_sw_config(:log_traceId, :always)
     logger = Logging.logger(@log_output)
     logger.level = :debug
     logger.debug 'Sample debug message'
@@ -60,7 +60,7 @@ describe 'Trace Context in Log Test' do
   end
 
   it 'Logging gem omits trace context when log_traceId is :sampled' do
-    SolarWindsAPM::Config[:log_traceId] = :sampled
+    set_sw_config(:log_traceId, :sampled)
     logger = Logging.logger(@log_output)
     logger.level = :debug
     logger.debug 'Sample debug message'
@@ -72,7 +72,7 @@ describe 'Trace Context in Log Test' do
   # lumberjack can't work in prepend Formatter anymore.
   # use logger.tag(context: lambda {SolarWindsAPM::API.current_trace_info.for_log})
   it 'Lumberjack includes trace context via tag lambda when log_traceId is :always' do
-    SolarWindsAPM::Config[:log_traceId] = :always
+    set_sw_config(:log_traceId, :always)
     logger = Lumberjack::Logger.new(@log_output, level: :debug)
     logger.tag(tracecontext: -> { SolarWindsAPM::API.current_trace_info.for_log })
     logger.debug('Sample debug message')
@@ -82,7 +82,7 @@ describe 'Trace Context in Log Test' do
   end
 
   it 'Lumberjack auto-injects trace context when log_traceId is :always' do
-    SolarWindsAPM::Config[:log_traceId] = :always
+    set_sw_config(:log_traceId, :always)
     logger = Lumberjack::Logger.new(@log_output, level: :debug)
     logger.debug('Sample debug message')
     @log_output.rewind
@@ -91,7 +91,7 @@ describe 'Trace Context in Log Test' do
   end
 
   it 'Lumberjack includes real trace/span IDs within an active sampled span' do
-    SolarWindsAPM::Config[:log_traceId] = :always
+    set_sw_config(:log_traceId, :always)
     logger = Lumberjack::Logger.new(@log_output, level: :debug)
 
     OpenTelemetry::SDK.configure do |c|
@@ -125,7 +125,7 @@ describe 'Trace Context in Log Test' do
 
   it 'Logger includes real trace/span IDs when log_traceId is :sampled and span is active' do
     SolarWindsAPM.logger.level = Logger::DEBUG
-    SolarWindsAPM::Config[:log_traceId] = :sampled
+    set_sw_config(:log_traceId, :sampled)
 
     OpenTelemetry::SDK.configure do |c|
       c.service_name = 'my_service'
@@ -156,7 +156,7 @@ describe 'Trace Context in Log Test' do
 
   it 'Logger omits trace context when log_traceId is :never even with active span' do
     SolarWindsAPM.logger.level = Logger::DEBUG
-    SolarWindsAPM::Config[:log_traceId] = :never
+    set_sw_config(:log_traceId, :never)
 
     OpenTelemetry::SDK.configure do |c|
       c.service_name = 'my_service'
@@ -180,7 +180,7 @@ describe 'Trace Context in Log Test' do
 
   it 'Logger omits trace context when log_traceId is :sampled and span trace flags are unset' do
     SolarWindsAPM.logger.level = Logger::DEBUG
-    SolarWindsAPM::Config[:log_traceId] = :sampled
+    set_sw_config(:log_traceId, :sampled)
 
     OpenTelemetry::SDK.configure do |c|
       c.service_name = 'my_service'

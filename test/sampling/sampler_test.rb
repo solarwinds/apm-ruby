@@ -298,7 +298,7 @@ describe 'SamplerTest' do
       assert_equal 0, @memory_exporter.finished_spans.length
     ensure
       original_config_file ? ENV['SW_APM_CONFIG_RUBY'] = original_config_file : ENV.delete('SW_APM_CONFIG_RUBY')
-      original&.each { |k, v| SolarWindsAPM::Config[k] = v }
+      original&.each { |k, v| set_sw_config(k, v) }
       FileUtils.rm_rf(dir) if dir
     end
 
@@ -631,10 +631,10 @@ describe 'SamplerTest' do
     end
 
     it 'applies transaction settings filter for http spans' do
-      SolarWindsAPM::Config[:tracing_mode] = :enabled
-      SolarWindsAPM::Config[:transaction_settings] = [
-        { regexp: '/health', tracing: :disabled }
-      ]
+      set_sw_config(:tracing_mode, :enabled)
+      set_sw_config(:transaction_settings, [
+                      { regexp: '/health', tracing: :disabled }
+                    ])
 
       sampler = TestSampler.new({
                                   local_settings: {
@@ -655,7 +655,7 @@ describe 'SamplerTest' do
       settings = sampler.local_settings(params)
       assert_equal SolarWindsAPM::TracingMode::NEVER, settings[:tracing_mode]
     ensure
-      SolarWindsAPM::Config[:transaction_settings] = nil
+      set_sw_config(:transaction_settings, nil)
     end
   end
 
