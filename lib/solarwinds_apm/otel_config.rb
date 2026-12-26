@@ -35,26 +35,32 @@ module SolarWindsAPM
       # endpoint and service_key for non-lambda
       otlp_endpoint = nil
       unless is_lambda
+        warn_service_key_service_name_deprecated
         otlp_endpoint = SolarWindsAPM::OTLPEndPoint.new
-        otlp_endpoint.config_otlp_token_and_endpoint
+        otlp_endpoint.config_otlp_token_and_endpoint(configured_service_name: configured_resource_service_name)
         return if otlp_endpoint.token.nil?
       end
 
-      ENV['OTEL_RESOURCE_ATTRIBUTES'] = "sw.apm.version=#{SolarWindsAPM::Version::STRING},sw.data.module=apm,service.name=#{ENV.fetch('OTEL_SERVICE_NAME', nil)}," + ENV['OTEL_RESOURCE_ATTRIBUTES'].to_s
+      service_name_attribute = is_lambda ? "service.name=#{ENV.fetch('OTEL_SERVICE_NAME', nil)}," : ''
+      ENV['OTEL_RESOURCE_ATTRIBUTES'] = "sw.apm.version=#{SolarWindsAPM::Version::STRING},sw.data.module=apm,#{service_name_attribute}" + ENV['OTEL_RESOURCE_ATTRIBUTES'].to_s
 
       # resource attributes
       mandatory_resource = SolarWindsAPM::ResourceDetector.detect
       additional_attributes = @@config_map[RESOURCE_ATTRIBUTES]
       if additional_attributes
-        if additional_attributes.instance_of?(::OpenTelemetry::SDK::Resources::Resource)
-          final_attributes = mandatory_resource.merge(additional_attributes)
-        elsif additional_attributes.instance_of?(Hash)
-          final_attributes = mandatory_resource.merge(::OpenTelemetry::SDK::Resources::Resource.create(additional_attributes))
-        end
+        final_attributes = if additional_attributes.instance_of?(::OpenTelemetry::SDK::Resources::Resource)
+                             mandatory_resource.merge(additional_attributes)
+                           elsif additional_attributes.instance_of?(Hash)
+                             mandatory_resource.merge(::OpenTelemetry::SDK::Resources::Resource.create(additional_attributes))
+                           else
+                             mandatory_resource.merge({})
+                           end
         @@config_map.delete(RESOURCE_ATTRIBUTES)
       else
         final_attributes = mandatory_resource.merge({})
       end
+
+      final_attributes = final_attributes.merge(::OpenTelemetry::SDK::Resources::Resource.create('service.name' => ENV.fetch('OTEL_SERVICE_NAME'))) unless otlp_endpoint.nil?
 
       # set gzip compression
       %w[TRACES METRICS LOGS].each do |signal|
@@ -74,6 +80,8 @@ module SolarWindsAPM
         c.resource = final_attributes
         c.use_all(@@config_map)
       end
+
+      log_resolved_service_name
 
       # append our propagators
       ::OpenTelemetry.propagation.instance_variable_get(:@propagators).append(SolarWindsAPM::OpenTelemetry::SolarWindsPropagator::TextMapPropagator.new)
@@ -143,6 +151,45 @@ module SolarWindsAPM
       return env_value.to_sym if %w[enabled disabled].include?(env_value)
 
       SolarWindsAPM::Config[:trigger_tracing_mode] || :enabled
+    end
+
+    ##
+    # warn_service_key_service_name_deprecated
+    #
+    # The service name component of SW_APM_SERVICE_KEY ("<api_token>:<service_name>") is deprecated
+    # but still honored as the lowest-precedence service name.
+    #
+    def self.warn_service_key_service_name_deprecated
+      service_key = (ENV['SW_APM_SERVICE_KEY'] || SolarWindsAPM::Config[:service_key]).to_s
+      return if service_key.partition(':').last.empty?
+
+      SolarWindsAPM.logger.warn do
+        "[#{name}/#{__method__}] The service name component of SW_APM_SERVICE_KEY is deprecated and will be removed in a future release. " \
+          'Set the service name with OTEL_SERVICE_NAME or service.name in OTEL_RESOURCE_ATTRIBUTES instead.'
+      end
+    end
+
+    ##
+    # configured_resource_service_name
+    #
+    # The service.name given with in-code RESOURCE_ATTRIBUTES (a Resource or a Hash), or nil.
+    #
+    def self.configured_resource_service_name
+      attributes = @@config_map[RESOURCE_ATTRIBUTES]
+      attributes = attributes.attribute_enumerator.to_h if attributes.instance_of?(::OpenTelemetry::SDK::Resources::Resource)
+      attributes['service.name']&.to_s if attributes.instance_of?(Hash)
+    end
+
+    ##
+    # log_resolved_service_name
+    #
+    # Logs the final service.name of the configured resource at the default (info) level.
+    #
+    def self.log_resolved_service_name
+      service_name = ::OpenTelemetry.tracer_provider.resource.attribute_enumerator.to_h['service.name']
+      SolarWindsAPM.logger.info { "[#{name}/#{__method__}] Resolved service name: #{service_name}" }
+    rescue StandardError => e
+      SolarWindsAPM.logger.debug { "[#{name}/#{__method__}] Unable to determine service name: #{e.message}" }
     end
 
     def self.resolve_response_propagator

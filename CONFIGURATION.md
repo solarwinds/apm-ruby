@@ -4,10 +4,11 @@ This guide covers all configuration options for the SolarWinds APM Ruby gem, an 
 
 ## Quick Start
 
-To get started quickly, you only need to set your service key:
+To get started quickly, you only need to set your service key and service name:
 
 ```bash
-export SW_APM_SERVICE_KEY=<your-api-token>:<your-service-name>
+export SW_APM_SERVICE_KEY=<your-api-token>
+export OTEL_SERVICE_NAME=<your-service-name>
 ```
 
 By default, all applicable instrumentations are enabled and the gem works out-of-the-box with sensible defaults.
@@ -15,8 +16,9 @@ By default, all applicable instrumentations are enabled and the gem works out-of
 ### Minimal Example
 
 ```ruby
-# Set the service key (required)
-ENV['SW_APM_SERVICE_KEY'] = 'your-api-token:my-ruby-app'
+# Set the service key (required) and service name
+ENV['SW_APM_SERVICE_KEY'] = 'your-api-token'
+ENV['OTEL_SERVICE_NAME'] = 'my-ruby-app'
 
 # Require the gem (typically done automatically by Bundler)
 require 'solarwinds_apm'
@@ -41,7 +43,7 @@ Environment variables are the most flexible way to configure the SolarWinds APM 
 
 | Variable | Description | Example |
 |----------|-------------|---------|
-| `SW_APM_SERVICE_KEY` | API token and service name (required) | `your-token:my-service` |
+| `SW_APM_SERVICE_KEY` | API token (required) | `your-token` |
 
 **Common Configuration**
 
@@ -79,14 +81,17 @@ To route telemetry from an OTel Collector in your environment to SolarWinds Obse
 
 #### Service Name
 
-By default the service name portion of the service key is used, e.g. `my-service` if the service key is `SW_APM_SERVICE_KEY=api-token:my-service`. If the `OTEL_SERVICE_NAME` or `OTEL_RESOURCE_ATTRIBUTES` environment variable is used to specify a service name, it will take precedence over the default. The precedence is as follows:
+For non-Lambda deployments, service-name precedence is `service.name` in programmatic `RESOURCE_ATTRIBUTES` > `OTEL_SERVICE_NAME` > `service.name` in `OTEL_RESOURCE_ATTRIBUTES` > the deprecated suffix of the selected service key (for example, `my-service` in `api-token:my-service`) > `unknown_service` (with a warning).
 
-`OTEL_SERVICE_NAME` > `OTEL_RESOURCE_ATTRIBUTES` > `SW_APM_SERVICE_KEY` > `service_key` in the [configuration file](#configuration-file)
+> [!WARNING]
+> Setting the service name in `SW_APM_SERVICE_KEY` (`<api-token>:<service-name>`) is deprecated and a warning is logged when it is used. It is still honored, but will be removed in a future release. Set `OTEL_SERVICE_NAME` or `service.name` in `OTEL_RESOURCE_ATTRIBUTES` instead.
+
+The final resolved service name is always logged at the default (`info`) log level during initialization.
 
 Service key format:
 
 ```bash
-export SW_APM_SERVICE_KEY=<api-token>:<service-name>
+export SW_APM_SERVICE_KEY=<api-token>
 ```
 
 Override with OpenTelemetry variables:
@@ -151,7 +156,8 @@ Below is an example that sets the service key and disables auto-configuration vi
 
 ```bash
 export SW_APM_AUTO_CONFIGURE=false
-export SW_APM_SERVICE_KEY='<api-token>:<service-name>'
+export SW_APM_SERVICE_KEY='<api-token>'
+export OTEL_SERVICE_NAME='<service-name>'
 ```
 
 ```ruby
@@ -384,7 +390,7 @@ For OpenTelemetry environment variables, see [OpenTelemetry Integration](#opente
 | `SW_APM_COLLECTOR` | `tracer_provider.sampler.swo_http.collector` | — | Collector host, optionally with a port. | `apm.collector.na-01.cloud.solarwinds.com:443` |
 | `SW_APM_CONFIG_RUBY` | — | — | Absolute path to a [YAML configuration file](#configuration-file) (`.yaml` or `.yml`). Relative paths and directories are rejected. | None |
 | `SW_APM_ENABLED` | — | — | Set to `false` to prevent the library from loading. | `true` |
-| `SW_APM_SERVICE_KEY` | `tracer_provider.sampler.swo_http.service_key` | `:service_key` | API token and service name as `token:service_name`; required. | None |
+| `SW_APM_SERVICE_KEY` | `tracer_provider.sampler.swo_http.service_key` | `:service_key` | API token; required. The legacy `token:service_name` format is deprecated. | None |
 | `SW_APM_TAG_SQL` | `instrumentation/development.ruby.swo_db.sql_tag` | `:tag_sql` | Enable SQL trace-context tagging: `true` or `false`. See [SQL Query Tagging](#sql-query-tagging). | `false` |
 | `SW_APM_TRIGGER_TRACING_MODE` | `tracer_provider.sampler.swo_http.trigger_tracing_enabled` | `:trigger_tracing_mode` | Enable trigger tracing: environment variable `enabled` or `disabled`; YAML `true` or `false`. Disabling it may impact DEM visibility. | `enabled` / `true` |
 | `SW_APM_LAMBDA_PRELOAD_DEPS` | — | — | In AWS Lambda, set to `false` to disable dependency preloading and instrumentation installation. | `true` |

@@ -21,7 +21,7 @@ log_level: info
 tracer_provider:
   sampler:
     swo_http:
-      # Required. API token and service name, in the form <api-token>:<service-name>.
+      # Required. API token. The legacy <api-token>:<service-name> form is deprecated; set OTEL_SERVICE_NAME instead.
       # Read from the SW_APM_SERVICE_KEY environment variable. Can reference another environment variable instead,
       # e.g. ${MY_APP_SERVICE_KEY}.
       # WARNING: Don't write the actual service key in this file, keep it in the environment or a secret store.

@@ -27,12 +27,14 @@ module SolarWindsAPM
       @service_name = nil
     end
 
-    def config_otlp_token_and_endpoint
+    # configured_service_name: service.name from in-code RESOURCE_ATTRIBUTES, if any
+    def config_otlp_token_and_endpoint(configured_service_name: nil)
       matches = ENV['SW_APM_COLLECTOR'].to_s.match(SWO_APM_ENDPOINT_REGEX)
 
       resolve_get_setting_endpoint(matches)
 
-      service_key_checker = SolarWindsAPM::ServiceKeyChecker.new('ssl', SolarWindsAPM::Utils.determine_lambda)
+      service_key_checker = SolarWindsAPM::ServiceKeyChecker.new('ssl', SolarWindsAPM::Utils.determine_lambda,
+                                                                 configured_service_name: configured_service_name)
       @token = service_key_checker.token
       @service_name = service_key_checker.service_name
 
