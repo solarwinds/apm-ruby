@@ -123,6 +123,37 @@ describe 'Config YAML Test' do
     assert_equal 'apm.collector.eu-01.cloud.solarwinds.com', ENV.fetch('SW_APM_COLLECTOR', nil)
   end
 
+  it 'reports the original YAML positions of invalid transaction settings' do
+    warnings = load_content('config.yaml', <<~YAML)
+      tracer_provider:
+        sampler:
+          swo_http:
+            transaction_settings:
+              -
+              - tracing: invalid
+                regex: "ignored"
+              - not a rule
+              - tracing: enabled
+                regex: "["
+              - tracing: disabled
+                regex: "health"
+              -
+              - tracing: disabled
+                regex: "["
+    YAML
+
+    assert_equal [{ tracing: :invalid, regexp: 'ignored' },
+                  { tracing: :enabled, regexp: '[' },
+                  { tracing: :disabled, regexp: 'health' },
+                  { tracing: :disabled, regexp: '[' }],
+                 SolarWindsAPM::Config[:transaction_settings]
+    assert_nil SolarWindsAPM::Config[:enabled_regexps]
+    assert_equal [/health/], SolarWindsAPM::Config[:disabled_regexps]
+    assert_equal ['[SolarWindsAPM::Config/compile_settings] Ignoring transaction_settings rule 2: tracing must be enabled/disabled.',
+                  '[SolarWindsAPM::Config/compile_settings_regexp] Ignoring transaction_settings rule 4: problem compiling its regular expression (RegexpError).',
+                  '[SolarWindsAPM::Config/compile_settings_regexp] Ignoring transaction_settings rule 7: problem compiling its regular expression (RegexpError).'], warnings
+  end
+
   it 'keeps the precedence of environment variables' do
     ENV['SW_APM_COLLECTOR'] = 'apm.collector.ap-01.cloud.solarwinds.com:443'
     ENV['SW_APM_TRIGGER_TRACING_MODE'] = 'enabled'
