@@ -285,7 +285,7 @@ end
 ## Configuration Management
 
 - Access config with symbols: `SolarWindsAPM::Config[:key]`
-- Set config with validation: `SolarWindsAPM::Config[:key] = value`
+- `SolarWindsAPM::Config` is read-only for applications; settings come from environment variables or the YAML config file (stored internally via the private `store_config`)
 - Use symbol values for enabled/disabled states: `:enabled`, `:disabled`
 - Validate configuration values in setters
 - Log warnings for invalid configurations

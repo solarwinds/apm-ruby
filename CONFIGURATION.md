@@ -81,7 +81,7 @@ To route telemetry from an OTel Collector in your environment to SolarWinds Obse
 
 By default the service name portion of the service key is used, e.g. `my-service` if the service key is `SW_APM_SERVICE_KEY=api-token:my-service`. If the `OTEL_SERVICE_NAME` or `OTEL_RESOURCE_ATTRIBUTES` environment variable is used to specify a service name, it will take precedence over the default. The precedence is as follows:
 
-`OTEL_SERVICE_NAME` > `OTEL_RESOURCE_ATTRIBUTES` > `SW_APM_SERVICE_KEY` > `SolarWindsAPM::Config[:service_key]`
+`OTEL_SERVICE_NAME` > `OTEL_RESOURCE_ATTRIBUTES` > `SW_APM_SERVICE_KEY` > `service_key` in the [configuration file](#configuration-file)
 
 Service key format:
 
@@ -143,6 +143,8 @@ The [Logger instrumentation](https://github.com/open-telemetry/opentelemetry-rub
 OpenTelemetry instrumentation libraries can also be programmatically configured using the `SolarWindsAPM::OTelConfig.initialize_with_config` block.
 
 > [!IMPORTANT]
+> Starting with version 8.0.0, OpenTelemetry instrumentation options and resource attributes passed to `SolarWindsAPM::OTelConfig.initialize_with_config` are the only settings that can be configured programmatically. `SolarWindsAPM::Config[]=`, `SolarWindsAPM::Config.update!`, and `SolarWindsAPM::Config.merge!` no longer change any setting and only log a warning. Use environment variables or the [configuration file](#configuration-file) for the other settings.
+>
 > Programmatic configuration requires disabling auto-configuration: `export SW_APM_AUTO_CONFIGURE=false`
 
 Below is an example that sets the service key and disables auto-configuration via environment variables, then programmatically disables Dalli instrumentation and sets the Rack instrumentation to capture certain headers as Span attributes:
@@ -274,27 +276,7 @@ The example assumes `/etc/solarwinds_apm` exists in the image and isn’t world-
 
 ### Transaction Filtering
 
-Specific transactions can be disabled from tracing (suppressing both spans and metrics) using the `:transaction_settings` configuration. An example that filters out static assets, health check requests, and a background job consumer:
-
-```ruby
-SolarWindsAPM::Config[:transaction_settings] = [
-  {
-    regexp: '\.(css|js|png|jpg|gif|ico|woff2?)$',
-    opts: Regexp::IGNORECASE,
-    tracing: :disabled
-  },
-  {
-    regexp: '/health|/status|/ping',
-    tracing: :disabled
-  },
-  {
-    regexp: 'CONSUMER:.*process',  # Background job patterns
-    tracing: :disabled
-  }
-]
-```
-
-The same settings in a [YAML configuration file](#configuration-file):
+Specific transactions can be disabled from tracing (suppressing both spans and metrics) using `transaction_settings` in a [YAML configuration file](#configuration-file). An example that filters out static assets, health check requests, and a background job consumer:
 
 ```yaml
 tracer_provider:
@@ -309,7 +291,7 @@ tracer_provider:
           tracing: disabled
 ```
 
-The slashes enclosing a `regex` value are delimiters and not part of the pattern. There is no equivalent of `opts`, use inline options such as `(?i)` instead.
+The slashes enclosing a `regex` value are delimiters and not part of the pattern. Use inline options such as `(?i)` for case-insensitive matching.
 
 ### SQL Query Tagging
 
@@ -341,13 +323,14 @@ Supported Operations:
 
 ### Log Trace Context Integration
 
-Include trace context in your application logs for better correlation:
+Include trace context in your application logs for better correlation by setting `log_traceId` in a [YAML configuration file](#configuration-file):
 
-```ruby
-SolarWindsAPM::Config[:log_traceId] = :traced
+```yaml
+instrumentation/development:
+  ruby:
+    swo_logger:
+      log_traceId: traced
 ```
-
-Or set `log_traceId` in a [YAML configuration file](#configuration-file).
 
 This adds trace and span IDs to log entries when using supported logging frameworks. See also [Exporting Application Logs](#exporting-application-logs) on how to send logs to SolarWinds Observability.
 
