@@ -100,10 +100,18 @@ describe 'Config Test' do
     end
 
     it 'handles transaction_settings with invalid regexp string' do
-      settings = [{ regexp: '(invalid[', tracing: :disabled }]
-      set_sw_config(:transaction_settings, settings)
-      # Invalid regexp is ignored, so disabled_regexps should be nil
-      assert_nil SolarWindsAPM::Config[:disabled_regexps]
+      settings = [{ regexp: '/health', tracing: :disabled }, { regexp: '(invalid[', tracing: :disabled }, { regexp: '(invalid[', tracing: :enabled }]
+      warnings = []
+      SolarWindsAPM.logger.stub(:warn, ->(message = nil, &block) { warnings << (block ? block.call : message) }) do
+        set_sw_config(:transaction_settings, settings)
+      end
+
+      # Invalid regexps are ignored, and reported without the pattern
+      assert_equal [Regexp.new('/health')], SolarWindsAPM::Config[:disabled_regexps]
+      assert_nil SolarWindsAPM::Config[:enabled_regexps]
+      assert_equal([3, 2].map do |position|
+        "[SolarWindsAPM::Config/compile_settings_regexp] Ignoring transaction_settings rule #{position}: problem compiling its regular expression (RegexpError)."
+      end, warnings)
     end
 
     it 'handles transaction_settings with empty regexp string' do
@@ -125,6 +133,26 @@ describe 'Config Test' do
       set_sw_config(:transaction_settings, settings)
       # No tracing key defaults to disabled
       assert_equal [Regexp.new('/test')], SolarWindsAPM::Config[:disabled_regexps]
+    end
+
+    it 'defaults nil and empty transaction_settings tracing values to disabled' do
+      set_sw_config(:transaction_settings, [{ regexp: '/nil', tracing: nil }, { regexp: '/empty', tracing: '' }])
+      assert_equal [Regexp.new('/nil'), Regexp.new('/empty')], SolarWindsAPM::Config[:disabled_regexps]
+      assert_nil SolarWindsAPM::Config[:enabled_regexps]
+    end
+
+    it 'warns about and ignores transaction_settings with an unsupported tracing value' do
+      values = [false, 'false', :disable, 'disabled']
+      warnings = []
+      SolarWindsAPM.logger.stub(:warn, ->(message = nil, &block) { warnings << (block ? block.call : message) }) do
+        set_sw_config(:transaction_settings, values.map { |value| { regexp: '/test', tracing: value } } + [{ regexp: '/health', tracing: :disabled }])
+      end
+
+      assert_equal((1..values.size).map do |position|
+        "[SolarWindsAPM::Config/compile_settings] Ignoring transaction_settings rule #{position}: tracing must be enabled/disabled."
+      end, warnings)
+      assert_equal [Regexp.new('/health')], SolarWindsAPM::Config[:disabled_regexps]
+      assert_nil SolarWindsAPM::Config[:enabled_regexps]
     end
   end
 

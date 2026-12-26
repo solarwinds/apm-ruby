@@ -29,7 +29,7 @@ describe 'Config YAML Test' do
 
   before do
     @env_keys = %w[SW_APM_CONFIG_RUBY SW_APM_COLLECTOR SW_APM_TRIGGER_TRACING_MODE SW_APM_DEBUG_LEVEL OTEL_LOG_LEVEL SW_APM_TAG_SQL
-                   SW_APM_SERVICE_KEY TEST_TRACING_ENABLED]
+                   SW_APM_SERVICE_KEY TEST_TRACING_ENABLED TEST_UNSET_TRACING]
     @original_env = ENV.to_h.slice(*@env_keys)
     @env_keys.each { |k| ENV.delete(k) }
     @config_keys = %i[service_key tracing_mode trigger_tracing_mode transaction_settings tag_sql log_traceId]
@@ -64,6 +64,50 @@ describe 'Config YAML Test' do
     capture_logs(:warn) { SolarWindsAPM::Config.load_config_file }
   end
 
+  it 'accepts enabled and disabled transaction tracing values, defaults empty ones to disabled and ignores others' do
+    yaml = <<~YAML
+      tracer_provider:
+        sampler:
+          swo_http:
+            transaction_settings:
+              - tracing: enabled
+                regex: "enabled"
+              - tracing: disabled
+                regex: "/.*disabled.*/"
+              - tracing: ${TEST_UNSET_TRACING}
+                regex: "unset"
+              - tracing: "${TEST_UNSET_TRACING}"
+                regex: "quoted_unset"
+              - tracing: null
+                regex: "null"
+              - tracing: ""
+                regex: "empty"
+              - regex: "missing"
+              - tracing: false
+                regex: "boolean"
+              - tracing: "false"
+                regex: "quoted_boolean"
+    YAML
+
+    warnings = load_content('config.yaml', yaml)
+
+    assert_equal [{ tracing: :enabled, regexp: 'enabled' },
+                  { tracing: :disabled, regexp: '.*disabled.*' },
+                  { tracing: :disabled, regexp: 'unset' },
+                  { tracing: :disabled, regexp: 'quoted_unset' },
+                  { tracing: :disabled, regexp: 'null' },
+                  { tracing: :disabled, regexp: 'empty' },
+                  { tracing: :disabled, regexp: 'missing' },
+                  { tracing: :false, regexp: 'boolean' }, # rubocop:disable Lint/BooleanSymbol
+                  { tracing: :false, regexp: 'quoted_boolean' }], # rubocop:disable Lint/BooleanSymbol
+                 SolarWindsAPM::Config[:transaction_settings]
+    assert_equal [/enabled/], SolarWindsAPM::Config[:enabled_regexps]
+    assert_equal [/.*disabled.*/, /unset/, /quoted_unset/, /null/, /empty/, /missing/], SolarWindsAPM::Config[:disabled_regexps]
+    assert_equal([8, 9].map do |position|
+      "[SolarWindsAPM::Config/compile_settings] Ignoring transaction_settings rule #{position}: tracing must be enabled/disabled."
+    end, warnings)
+  end
+
   it 'maps the swo_http sampler settings of a YAML file' do
     assert_empty load_content('config.yaml', sampler_yaml)
 
@@ -77,6 +121,37 @@ describe 'Config YAML Test' do
     assert_equal [/^.*$/], SolarWindsAPM::Config[:enabled_regexps]
     assert_equal [/.*health.*/, /metrics/], SolarWindsAPM::Config[:disabled_regexps]
     assert_equal 'apm.collector.eu-01.cloud.solarwinds.com', ENV.fetch('SW_APM_COLLECTOR', nil)
+  end
+
+  it 'reports the original YAML positions of invalid transaction settings' do
+    warnings = load_content('config.yaml', <<~YAML)
+      tracer_provider:
+        sampler:
+          swo_http:
+            transaction_settings:
+              -
+              - tracing: invalid
+                regex: "ignored"
+              - not a rule
+              - tracing: enabled
+                regex: "["
+              - tracing: disabled
+                regex: "health"
+              -
+              - tracing: disabled
+                regex: "["
+    YAML
+
+    assert_equal [{ tracing: :invalid, regexp: 'ignored' },
+                  { tracing: :enabled, regexp: '[' },
+                  { tracing: :disabled, regexp: 'health' },
+                  { tracing: :disabled, regexp: '[' }],
+                 SolarWindsAPM::Config[:transaction_settings]
+    assert_nil SolarWindsAPM::Config[:enabled_regexps]
+    assert_equal [/health/], SolarWindsAPM::Config[:disabled_regexps]
+    assert_equal ['[SolarWindsAPM::Config/compile_settings] Ignoring transaction_settings rule 2: tracing must be enabled/disabled.',
+                  '[SolarWindsAPM::Config/compile_settings_regexp] Ignoring transaction_settings rule 4: problem compiling its regular expression (RegexpError).',
+                  '[SolarWindsAPM::Config/compile_settings_regexp] Ignoring transaction_settings rule 7: problem compiling its regular expression (RegexpError).'], warnings
   end
 
   it 'keeps the precedence of environment variables' do
