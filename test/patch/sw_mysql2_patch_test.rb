@@ -13,7 +13,7 @@ describe 'mysql2 patch test' do
   puts "\n\033[1m=== TEST RUN MYSQL2 PATCH TEST: #{RUBY_VERSION} #{File.basename(__FILE__)} #{Time.now.strftime('%Y-%m-%d %H:%M')} ===\033[0m\n"
 
   it 'places OTel patch before Mysql2::Client in ancestors when tag_sql is false' do
-    SolarWindsAPM::Config[:tag_sql] = false
+    set_sw_config(:tag_sql, false)
     SolarWindsAPM::OTelConfig.initialize
 
     client_ancestors = Mysql2::Client.ancestors

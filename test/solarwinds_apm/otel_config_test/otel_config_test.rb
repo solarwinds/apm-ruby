@@ -352,8 +352,8 @@ describe 'OTelConfig response propagator resolution, initialization validation, 
     end
 
     it 'uses the Config value when the env var is unset' do
-      SolarWindsAPM::Config[:tag_sql] = true
-      SolarWindsAPM::Config[:trigger_tracing_mode] = :disabled
+      set_sw_config(:tag_sql, true)
+      set_sw_config(:trigger_tracing_mode, :disabled)
 
       assert SolarWindsAPM::OTelConfig.tag_sql_enabled?
       assert_equal :disabled, SolarWindsAPM::OTelConfig.trigger_tracing_mode
@@ -368,8 +368,8 @@ describe 'OTelConfig response propagator resolution, initialization validation, 
     end
 
     it 'lets the env var win over a Config value, and the Config value win over the default' do
-      SolarWindsAPM::Config[:tag_sql] = true
-      SolarWindsAPM::Config[:trigger_tracing_mode] = :disabled
+      set_sw_config(:tag_sql, true)
+      set_sw_config(:trigger_tracing_mode, :disabled)
       assert SolarWindsAPM::OTelConfig.tag_sql_enabled?
       assert_equal :disabled, SolarWindsAPM::OTelConfig.trigger_tracing_mode
 

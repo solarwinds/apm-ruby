@@ -79,13 +79,13 @@ describe 'Config Log Level Test' do
 
   it 'ignores the removed SW_APM_DEBUG_LEVEL setting' do
     ENV['SW_APM_DEBUG_LEVEL'] = '5'
-    SolarWindsAPM::Config[:debug_level] = 4
+    set_sw_config(:debug_level, 4)
     SolarWindsAPM::Config.set_log_level
 
     assert_equal Logger::INFO, SolarWindsAPM.logger.level
     assert_equal Logger::INFO, OpenTelemetry.logger.level
   ensure
-    SolarWindsAPM::Config[:debug_level] = nil
+    set_sw_config(:debug_level, nil)
   end
 
   it 'filters messages at the chosen level in both loggers' do

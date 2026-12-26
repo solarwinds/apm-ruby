@@ -28,7 +28,7 @@ describe 'solarwinds_apm_init_3' do
     SolarWindsAPM::API.in_span('before-manual-init') { |span| before_init_span = span }
     refute before_init_span.context.valid?
 
-    SolarWindsAPM::Config[:log_traceId] = :always
+    SolarWindsAPM::Config.send(:store_config, :log_traceId, :always)
     SolarWindsAPM::OTelConfig.initialize_with_config do |config|
       config['RESOURCE_ATTRIBUTES'] = { 'manual.init' => 'enabled' }
     end

@@ -151,6 +151,25 @@ describe 'HttpSampler' do
       assert_includes @log_output.string, 'Failed to retrieve settings due to timeout'
     end
 
+    it 'does not wait when the thread is killed during a settings request' do
+      in_flight = Queue.new
+      blocked_request = lambda do |_url|
+        in_flight << true
+        sleep
+      end
+      sleeps = []
+
+      @sampler.stub(:fetch_with_timeout, blocked_request) do
+        @sampler.stub(:sleep, ->(duration) { sleeps << duration }) do
+          thread = Thread.new { @sampler.send(:settings_request) }
+          in_flight.pop
+          thread.kill.join
+        end
+      end
+
+      assert_empty sleeps
+    end
+
     it 'warns when the retrieved settings are invalid' do
       run_settings_request(http_ok('{}'))
 

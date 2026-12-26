@@ -12,7 +12,7 @@ describe 'Config File Selection Test' do
   describe '#load_config_file' do
     def write_config(path, marker)
       FileUtils.mkdir_p(File.dirname(path))
-      File.write(path, "SolarWindsAPM::Config[:config_file_marker] = '#{marker}'\n")
+      File.write(path, "SolarWindsAPM::Config.send(:store_config, :config_file_marker, '#{marker}')\n")
       File.chmod(0o644, path)
       path
     end
@@ -46,20 +46,20 @@ describe 'Config File Selection Test' do
       @original_env = ENV.to_h.slice(*@env_keys)
       @env_keys.each { |k| ENV.delete(k) }
       @original_service_key = SolarWindsAPM::Config[:service_key]
-      SolarWindsAPM::Config[:service_key] = nil
+      set_sw_config(:service_key, nil)
       @tmpdir  = File.realpath(Dir.mktmpdir('sw_apm_config'))
       @app_dir = File.join(@tmpdir, 'app').tap { |d| FileUtils.mkdir_p(d) }
       @cwd     = File.join(@tmpdir, 'work').tap { |d| FileUtils.mkdir_p(d) }
       @checked_file = write_yaml_config(File.join(@tmpdir, 'checked', 'checked.yaml'), 'token:checked')
-      SolarWindsAPM::Config[:config_file_marker] = nil
+      set_sw_config(:config_file_marker, nil)
     end
 
     after do
       @env_keys.each { |k| ENV.delete(k) }
-      SolarWindsAPM::Config[:service_key] = @original_service_key
+      set_sw_config(:service_key, @original_service_key)
       ENV.update(@original_env)
       FileUtils.rm_rf(@tmpdir)
-      SolarWindsAPM::Config[:config_file_marker] = nil
+      set_sw_config(:config_file_marker, nil)
     end
 
     it 'loads only SW_APM_CONFIG_RUBY even when a rails initializer exists' do

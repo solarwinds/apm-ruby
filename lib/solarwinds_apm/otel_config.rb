@@ -212,7 +212,7 @@ module SolarWindsAPM
     end
 
     #
-    # Allow initialize after set new value to SolarWindsAPM::Config[:key]=value
+    # Initialize with OpenTelemetry instrumentation options and resource attributes set in code
     #
     # Usage:
     #
