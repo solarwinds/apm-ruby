@@ -29,3 +29,14 @@ SimpleCov.start do
                                                      ])
 end
 SimpleCov.command_name ENV.fetch('SIMPLECOV_COMMAND_NAME', 'minitest')
+
+# Test files run in parallel by run_tests.sh only save their results, and the script builds the report once
+# at the end. Otherwise they all replace the same report files, and one can fail reading a file being replaced.
+if ENV['SIMPLECOV_FINALIZE_MERGE'] == 'false'
+  if SimpleCov.respond_to?(:finalize_merge)
+    SimpleCov.finalize_merge(false)
+  else
+    # Save the worker's coverage result without formatting a report.
+    SimpleCov.at_exit { SimpleCov.result }
+  end
+end
