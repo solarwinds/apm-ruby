@@ -31,7 +31,7 @@ gem 'solarwinds_apm'
 
 Ideally all application gems are required by `Bundler.require`, which guarantees loading in the order they appear in the Gemfile. If `Bundler.require` does not require all application gems, call `require 'solarwinds_apm'` after all gems that need instrumentation are loaded.
 
-The only required configuration is the service key, which can be set in the `SW_APM_SERVICE_KEY` environment variable or in the configuration file as `:service_key`. See [CONFIGURATION.md](CONFIGURATION.md) for the complete reference.
+The only required configuration is the service key, which can be set in the `SW_APM_SERVICE_KEY` environment variable or as `tracer_provider.sampler.swo_http.service_key` in a [YAML configuration file](CONFIGURATION.md#configuration-file). See [CONFIGURATION.md](CONFIGURATION.md) for the complete reference.
 
 ### Kubernetes Auto-Instrumentation
 
