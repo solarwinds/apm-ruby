@@ -266,7 +266,12 @@ module SolarWindsAPM
       store_config(:service_key, service_key.to_s) unless service_key.nil?
       store_config(:tracing_mode, modes.fetch(tracing, tracing)) unless tracing.nil?
       store_config(:trigger_tracing_mode, modes.fetch(trigger_tracing, trigger_tracing)) unless trigger_tracing.nil?
-      store_config(:transaction_settings, map_transaction_settings(transaction_settings)) unless transaction_settings.nil?
+      unless transaction_settings.nil?
+        # Entries that are not rules are nil here, so that warnings report the positions of the YAML file
+        settings = map_transaction_settings(transaction_settings)
+        @@config[:transaction_settings] = deep_freeze(settings.compact)
+        compile_settings(settings, skip_nil: true)
+      end
 
       # The collector has no config key, it is only read from the environment variable
       ENV['SW_APM_COLLECTOR'] = collector.to_s if ENV['SW_APM_COLLECTOR'].to_s.empty? && !collector.nil?
@@ -276,33 +281,38 @@ module SolarWindsAPM
     # e.g. { 'tracing' => 'disabled', 'regex' => '/.*health.*/' } to { tracing: :disabled, regexp: '.*health.*' }
     # The enclosing slashes are regex delimiters, not part of the pattern.
     def self.map_transaction_settings(settings)
-      Array(settings).grep(Hash).map do |setting|
-        { tracing: setting.fetch('tracing', 'disabled').to_s.to_sym,
+      Array(settings).map do |setting|
+        next unless setting.is_a?(Hash)
+
+        tracing = setting['tracing'].to_s
+        { tracing: tracing.empty? ? :disabled : tracing.to_sym,
           regexp: setting['regex'].to_s.sub(%r{\A/(.*)/\z}m, '\1') }
       end
     end
     private_class_method :map_transaction_settings
 
-    def self.compile_settings(settings)
+    def self.compile_settings(settings, skip_nil: false)
       if !settings.is_a?(Array) || settings.empty?
         reset_regexps
         return
       end
 
-      # `tracing: disabled` is the default; below only separate the enabled and disabled settings
-      result = settings.each_with_object({ enabled: [], disabled: [] }) do |setting, acc|
+      # `tracing: disabled` is the default for missing, nil and empty values; other unsupported values are ignored
+      result = settings.each.with_index(1).each_with_object({ enabled: [], disabled: [] }) do |(setting, position), acc|
+        next if skip_nil && setting.nil?
+
         if setting[:tracing] == :enabled
-          acc[:enabled] << setting
-        elsif !setting.key?(:tracing) || setting[:tracing] == :disabled
-          acc[:disabled] << setting
+          acc[:enabled] << [setting, position]
+        elsif setting[:tracing].to_s.empty? || setting[:tracing] == :disabled
+          acc[:disabled] << [setting, position]
+        else
+          # The values are not logged, they may hold a credential expanded from an environment variable
+          SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Ignoring transaction_settings rule #{position}: tracing must be enabled/disabled." }
         end
       end
 
-      enabled = result[:enabled]
-      disabled = result[:disabled]
-
-      @@config[:enabled_regexps] = deep_freeze(compile_regexp(enabled))
-      @@config[:disabled_regexps] = deep_freeze(compile_regexp(disabled))
+      @@config[:enabled_regexps] = deep_freeze(compile_regexp(result[:enabled]))
+      @@config[:disabled_regexps] = deep_freeze(compile_regexp(result[:disabled]))
     end
     private_class_method :compile_settings
 
@@ -323,19 +333,19 @@ module SolarWindsAPM
     end
     private_class_method :compile_regexp
 
+    # value is a list of [setting, position] pairs, the position is only used to report invalid settings
     def self.compile_settings_regexp(value)
-      regexps = value.select do |v|
+      regexps = value.select do |v, _position|
         v.key?(:regexp) &&
           !(v[:regexp].is_a?(String) && v[:regexp].empty?) &&
           !(v[:regexp].is_a?(Regexp) && v[:regexp].inspect == '//')
       end
 
-      regexps.map! do |v|
+      regexps.map! do |v, position|
         v[:regexp].is_a?(String) ? Regexp.new(v[:regexp], v[:opts]) : Regexp.new(v[:regexp])
       rescue StandardError => e
-        SolarWindsAPM.logger.warn do
-          "[#{name}/#{__method__}] Problem compiling transaction_settings item #{v}, will ignore. Error: #{e.message}"
-        end
+        # The error message quotes the pattern, which may hold a credential expanded from an environment variable
+        SolarWindsAPM.logger.warn { "[#{name}/#{__method__}] Ignoring transaction_settings rule #{position}: problem compiling its regular expression (#{e.class})." }
         nil
       end
       regexps.keep_if { |v| !v.nil? }

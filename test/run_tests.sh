@@ -117,7 +117,7 @@ run_test_file() {
     local status=0
 
     echo "start $test_file"
-    SIMPLECOV_COMMAND_NAME="$test_file" bundle exec ruby -I test "$test_file" > "$results_dir/${test_file//\//_}" 2>&1 || status=$?
+    SIMPLECOV_FINALIZE_MERGE=false SIMPLECOV_COMMAND_NAME="$test_file" bundle exec ruby -I test "$test_file" > "$results_dir/${test_file//\//_}" 2>&1 || status=$?
     echo "done $test_file $status"
 }
 
@@ -207,8 +207,8 @@ if [[ $total_tests -ne $total_files ]]; then
     echo "❌ Only $total_tests of $total_files test files finished"
 fi
 
-# Every test process rewrites the coverage report as it exits, so parallel runs
-# can leave it incomplete. Rebuild it once from all the saved results.
+# The test processes only save their coverage results (see test/simplecov_helper.rb).
+# Build the report once from all of them.
 SIMPLECOV_COMMAND_NAME="run_tests" bundle exec ruby -e 'require "./test/simplecov_helper"' ||
     echo "⚠️  Could not rebuild the coverage report" >&2
 
