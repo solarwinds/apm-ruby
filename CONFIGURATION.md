@@ -86,7 +86,7 @@ For non-Lambda deployments, service-name precedence is `service.name` in program
 > [!WARNING]
 > Setting the service name in `SW_APM_SERVICE_KEY` (`<api-token>:<service-name>`) is deprecated and a warning is logged when it is used. It is still honored, but will be removed in a future release. Set `OTEL_SERVICE_NAME` or `service.name` in `OTEL_RESOURCE_ATTRIBUTES` instead.
 
-The final resolved service name is always logged at the default (`info`) log level during initialization.
+The final resolved service name is logged at the default (`info`) log level during initialization, before the OpenTelemetry SDK is configured. It is not logged if initialization stops earlier, for example when the service key is missing.
 
 Service key format:
 

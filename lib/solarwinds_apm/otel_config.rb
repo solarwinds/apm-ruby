@@ -76,12 +76,19 @@ module SolarWindsAPM
       # disable log bridge by default
       ENV['OTEL_RUBY_INSTRUMENTATION_LOGGER_ENABLED'] = 'false' unless %w[true false].include?(ENV['OTEL_RUBY_INSTRUMENTATION_LOGGER_ENABLED'].to_s)
 
+      log_resolved_service_name(final_attributes)
+
       ::OpenTelemetry::SDK.configure do |c|
         c.resource = final_attributes
         c.use_all(@@config_map)
       end
 
-      log_resolved_service_name
+      unless ::OpenTelemetry.tracer_provider.is_a?(::OpenTelemetry::SDK::Trace::TracerProvider)
+        SolarWindsAPM.logger.warn do
+          "[#{name}/#{__method__}] OpenTelemetry SDK is disabled by OTEL_SDK_DISABLED or failed to configure (see previous log messages). Agent disabled."
+        end
+        return # early exist if SDK.configure fail
+      end
 
       # append our propagators
       ::OpenTelemetry.propagation.instance_variable_get(:@propagators).append(SolarWindsAPM::OpenTelemetry::SolarWindsPropagator::TextMapPropagator.new)
@@ -183,13 +190,13 @@ module SolarWindsAPM
     ##
     # log_resolved_service_name
     #
-    # Logs the final service.name of the configured resource at the default (info) level.
+    # Logs the final service.name at the default (info) level. Called before the SDK is configured, so that
+    # the name is logged even if that fails. The resource is merged with the default one as the SDK does,
+    # which is where service.name comes from in lambda.
     #
-    def self.log_resolved_service_name
-      service_name = ::OpenTelemetry.tracer_provider.resource.attribute_enumerator.to_h['service.name']
+    def self.log_resolved_service_name(resource)
+      service_name = ::OpenTelemetry::SDK::Resources::Resource.default.merge(resource).attribute_enumerator.to_h['service.name']
       SolarWindsAPM.logger.info { "[#{name}/#{__method__}] Resolved service name: #{service_name}" }
-    rescue StandardError => e
-      SolarWindsAPM.logger.debug { "[#{name}/#{__method__}] Unable to determine service name: #{e.message}" }
     end
 
     def self.resolve_response_propagator

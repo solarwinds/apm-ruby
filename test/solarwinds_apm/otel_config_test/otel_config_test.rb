@@ -169,13 +169,21 @@ describe 'OTelConfig response propagator resolution, initialization validation, 
 
     it 'logs the resolved service name at info level' do
       resource = OpenTelemetry::SDK::Resources::Resource.create('service.name' => 'resolved-svc')
-      provider = Struct.new(:resource).new(resource)
-      OpenTelemetry.stub(:tracer_provider, provider) do
-        SolarWindsAPM::OTelConfig.log_resolved_service_name
-      end
+      SolarWindsAPM::OTelConfig.log_resolved_service_name(resource)
 
       assert_includes @log_io.string, 'INFO'
       assert_includes @log_io.string, 'Resolved service name: resolved-svc'
+    end
+
+    it 'logs the service name of the default resource when the given resource has none' do
+      default_resource = OpenTelemetry::SDK::Resources::Resource.create('service.name' => 'lambda-svc')
+      resource = OpenTelemetry::SDK::Resources::Resource.create({})
+      OpenTelemetry::SDK::Resources::Resource.stub(:default, default_resource) do
+        SolarWindsAPM::OTelConfig.log_resolved_service_name(resource)
+      end
+
+      # assert_includes used because the log line has a timestamp and pid
+      assert_includes @log_io.string, 'Resolved service name: lambda-svc'
     end
   end
 
@@ -324,6 +332,31 @@ describe 'OTelConfig response propagator resolution, initialization validation, 
       _(ENV.fetch('OTEL_SERVICE_NAME', nil)).must_equal 'unknown_service'
       assert_includes @log_io.string, 'No service name configured. Using unknown_service.'
       assert_includes @log_io.string, 'Resolved service name: unknown_service'
+    end
+
+    # initializes with the tracer provider OpenTelemetry has before the SDK is configured
+    def assert_agent_disabled_without_sdk
+      ENV['OTEL_SERVICE_NAME'] = 'my-service'
+      sampler_config = OpenTelemetry.stub(:tracer_provider, OpenTelemetry::Internal::ProxyTracerProvider.new) { initialize_otel_config }
+
+      assert_nil sampler_config
+      assert_nil SolarWindsAPM::OTelConfig[:metrics_processor]
+      refute SolarWindsAPM::OTelConfig.agent_enabled
+      # assert_includes used because the log lines have a timestamp and pid
+      assert_includes @log_io.string, 'INFO -- : [SolarWindsAPM::OTelConfig/log_resolved_service_name] Resolved service name: my-service'
+      assert_includes @log_io.string, 'WARN -- : [SolarWindsAPM::OTelConfig/initialize] OpenTelemetry SDK is disabled by OTEL_SDK_DISABLED ' \
+                                      'or failed to configure (see previous log messages). Agent disabled.'
+    end
+
+    it 'logs the service name and disables the agent when the SDK is disabled' do
+      ENV['OTEL_SDK_DISABLED'] = 'true'
+      assert_agent_disabled_without_sdk
+    end
+
+    it 'logs the service name and disables the agent when the SDK configuration fails' do
+      OpenTelemetry::SDK::Configurator.stub(:new, -> { raise 'configuration failure' }) do
+        assert_agent_disabled_without_sdk
+      end
     end
 
     it 'does not enable the agent for a whitespace-only service key' do
