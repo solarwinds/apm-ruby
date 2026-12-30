@@ -10,11 +10,15 @@ module SolarWindsAPM
   # ServiceKeyChecker
   # It is a service that validate the service_key
   class ServiceKeyChecker
+    DEFAULT_SERVICE_NAME = 'unknown_service'
+
     attr_reader :token, :service_name
 
-    def initialize(reporter, is_lambda)
+    # configured_service_name is the service.name given with in-code RESOURCE_ATTRIBUTES, which has the highest precedence
+    def initialize(reporter, is_lambda, configured_service_name: nil)
       @reporter = reporter
       @is_lambda = is_lambda
+      @configured_service_name = configured_service_name.to_s
       @token = nil
       @service_name = nil
       read_and_validate_service_key
@@ -30,7 +34,8 @@ module SolarWindsAPM
         return
       end
 
-      token, _, service_name = parse_service_key(service_key)
+      token, _, key_service_name = parse_service_key(service_key)
+      token = token.strip
       if token.empty?
         SolarWindsAPM.logger.error do
           "[#{self.class}/#{__method__}] SW_APM_SERVICE_KEY problem. API Token in wrong format. Masked token: #{token[0..3]}...#{token[-4..]}"
@@ -38,33 +43,30 @@ module SolarWindsAPM
         return
       end
 
-      # if no service_name from service_key, then the SW_APM_SERVICE_KEY is not right format, return
-      if service_name.empty?
-        ENV.delete('OTEL_SERVICE_NAME')
-        SolarWindsAPM.logger.warn do
-          "[#{self.class}/#{__method__}] SW_APM_SERVICE_KEY format problem. Service Name is missing."
-        end
-        return
-      end
-
-      service_name = transform_service_name(service_name)
-
-      # check if otel_resource_service or otel_service_name has service name to override the original service name
-      otel_resource_service_name = fetch_otel_resource_service_name
-      service_name = transform_service_name(otel_resource_service_name) unless otel_resource_service_name.empty?
-
-      otel_service_name = fetch_otel_service_name
-      if otel_service_name.empty?
-        ENV['OTEL_SERVICE_NAME'] = service_name
-      else
-        service_name = transform_service_name(otel_service_name)
-      end
-
       @token = token
-      @service_name = service_name
+      @service_name = resolve_service_name(key_service_name)
     end
 
     private
+
+    # precedence: in-code service.name > OTEL_SERVICE_NAME > OTEL_RESOURCE_ATTRIBUTES > (deprecated) service_key > unknown_service
+    def resolve_service_name(key_service_name)
+      candidates = [@configured_service_name, fetch_otel_service_name, fetch_otel_resource_service_name]
+      explicit_name = candidates.find { |candidate| !candidate.strip.empty? }
+      service_name = transform_service_name(explicit_name || key_service_name)
+
+      if service_name.empty?
+        unless explicit_name
+          SolarWindsAPM.logger.warn do
+            "[#{self.class}/#{__method__}] No service name configured. Using #{DEFAULT_SERVICE_NAME}. Set OTEL_SERVICE_NAME or service.name in OTEL_RESOURCE_ATTRIBUTES."
+          end
+        end
+        service_name = DEFAULT_SERVICE_NAME
+      end
+
+      ENV['OTEL_SERVICE_NAME'] = explicit_name || service_name
+      service_name
+    end
 
     # since oboe_init_options init afte config, so [:service_key] will be present at this point
     def fetch_service_key
@@ -78,7 +80,6 @@ module SolarWindsAPM
       [match[1], match[2], match[3]]
     end
 
-    # precedence: OTEL_SERVICE_NAME > OTEL_RESOURCE_ATTRIBUTES > service_key
     def fetch_otel_service_name
       ENV['OTEL_SERVICE_NAME'] || ''
     end
@@ -97,7 +98,7 @@ module SolarWindsAPM
       name_ = name_[0..254]
       if name_ != service_name
         SolarWindsAPM.logger.warn do
-          "[#{self.class}/#{__method__}] Service Name transformed from #{service_name} to #{name_}"
+          "[#{self.class}/#{__method__}] Sampler service name transformed from #{service_name} to #{name_}"
         end
       end
 
